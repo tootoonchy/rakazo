@@ -6,6 +6,7 @@ import type {
   WorkspaceAppId,
 } from "@rakazo/contracts";
 import { ANDROID_APP_STORE_URL, CHANGELOG_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import {
   AppMarkStack,
@@ -46,6 +47,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { OpenSourceLicenses } from "../../../components/legal/OpenSourceLicenses";
 import type { Organization } from "../../../lib/spaces/organizations";
 
 type Props = {
@@ -321,17 +323,20 @@ export function SidebarFooter({
               </Button>
             ))}
             <div className="my-1 border-t border-border" />
-            <a
-              className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href={
-                /Android/i.test(navigator.userAgent) ? ANDROID_APP_STORE_URL : IOS_APP_STORE_URL
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Smartphone className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Get the mobile app</Trans>
-            </a>
+            {/* Modified by Agental: upstream's store listings and self-host docs are upstream's own. */}
+            {BRAND.upstreamPromos ? (
+              <a
+                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                href={
+                  /Android/i.test(navigator.userAgent) ? ANDROID_APP_STORE_URL : IOS_APP_STORE_URL
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Smartphone className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Get the mobile app</Trans>
+              </a>
+            ) : null}
             {onInvite ? (
               <Button
                 variant="ghost"
@@ -343,24 +348,31 @@ export function SidebarFooter({
                 <Trans>Invite friends</Trans>
               </Button>
             ) : null}
-            <a
-              className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Docs</Trans>
-            </a>
-            <a
-              className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href={CHANGELOG_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <History className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Changelog</Trans>
-            </a>
+            {/* Modified by Agental: upstream's docs and changelog links are its own promos. */}
+            {BRAND.upstreamPromos ? (
+              <>
+              <a
+                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Docs</Trans>
+              </a>
+              <a
+                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                href={CHANGELOG_URL}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <History className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Changelog</Trans>
+              </a>
+              </>
+            ) : (
+              <OpenSourceLicenses />
+            )}
             {onFeedback ? (
               <Button
                 variant="ghost"
