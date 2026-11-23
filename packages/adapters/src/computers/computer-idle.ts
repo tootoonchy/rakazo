@@ -17,7 +17,6 @@ import {
   WorkspaceSaveFailedError,
   WorkspaceTooLargeError,
 } from "@rakazo/adapter-kit";
-import { COMPUTER_ALLOWANCE_USED_ERROR } from "@rakazo/contracts";
 import { controlAfterPause, RELEASED_CONTROL, stoppedComputer, withAbort } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -49,7 +48,7 @@ import { needsOriginalDisk } from "./computer-recovery.js";
 import { announceComputerStatus } from "./computer-status-events.js";
 import { checkpointComputerWorkspace, sleepDeferReason } from "./computer-workspace.js";
 import { LINUX_BACKGROUND_HOLDERS } from "./linux-background-holders.js";
-import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
+import { computerTimeUsedUp } from "./sandbox/computer-credits.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
@@ -339,7 +338,7 @@ export async function touchRunningComputer(
   const ref = toComputerRef(computer);
   if (
     activeLimitReached(deps.sandbox, ref, computer.runningSince) ||
-    (await sandboxAllowanceUsedUp(deps, computer))
+    (await computerTimeUsedUp(deps, computer, null)) !== null
   ) {
     scheduleComputerSleep(deps.jobs, computer.id, new Date(Date.now()));
     return;
@@ -368,7 +367,7 @@ export async function sleepComputerIfIdle(
   if (renewHold) {
     const until = computer.awakeUntil;
     if (computer.state !== "running" || !until || until.getTime() <= Date.now()) return;
-    if (!(await sandboxAllowanceUsedUp(deps, computer))) {
+    if ((await computerTimeUsedUp(deps, computer, null)) === null) {
       scheduleHoldRenewal(deps.jobs, computer.id, until);
       await sendHeldHeartbeat(deps.sandbox, toComputerRef(computer));
       return;
@@ -402,13 +401,18 @@ export async function sleepComputerIfIdle(
   // A status read that never answers counts as not seen rather than holding up the check.
   const statusSignal = AbortSignal.timeout(STATUS_CHECK_TIMEOUT_MS);
   const status = deps.sandbox.isRunning?.(ref, { ...ctx, signal: statusSignal });
-  if (status && (await withAbort(status, statusSignal).catch(() => false))) {
-    await recordComputerRunSeen(deps.prisma, computer);
-  }
+  const running = status ? await withAbort(status, statusSignal).catch(() => false) : undefined;
+  const checkedAt = new Date();
+  if (running) await recordComputerRunSeen(deps.prisma, computer, checkedAt);
   // Executing leases and coding agents may outlive the passive viewer cap.
   const activeControl = hasActiveComputerControl(computer);
   const holder = computer;
-  const allowanceUsed = renewHold || (await sandboxAllowanceUsedUp(deps, computer));
+  // Modified by Agental: where time is taken from credits, it is taken here, and credits can run out.
+  // A computer the provider did not just confirm as running may already be stopped: its run is
+  // then closed at the moment it was last seen, so no time is taken past that here. The time up
+  // to its end is taken when the run closes.
+  const usedUp = await computerTimeUsedUp(deps, computer, running === false ? null : checkedAt);
+  const allowanceUsed = renewHold || usedUp !== null;
   const limitReached =
     allowanceUsed || activeLimitReached(deps.sandbox, ref, computer.runningSince);
   const runHold = async (): Promise<SleepHold | undefined> => {
@@ -680,7 +684,7 @@ export async function sleepComputerIfIdle(
       deps,
       computer,
       `computer-allowance:${computer.id}:${computer.runningSince?.toISOString() ?? ""}`,
-      `${COMPUTER_ALLOWANCE_USED_ERROR} The computer was saved and stopped.`,
+      `${usedUp} The computer was saved and stopped.`,
     );
 }
 

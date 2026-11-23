@@ -24,7 +24,6 @@ import {
   computerServesBot,
   parseComputerMode,
   planComputerStart,
-  recordComputerRunStart,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { configureComputerBrowser } from "../browser/computer-browser-install.js";
@@ -63,10 +62,7 @@ import {
   removeDeletedBotWorkspaces,
   restoreComputerWorkspace,
 } from "./computer-workspace.js";
-import {
-  assertComputerStartAllowance,
-  sandboxAllowanceUsedUp,
-} from "./sandbox/sandbox-allowance.js";
+import { computerTimeUsedUp, startComputerRun } from "./sandbox/computer-credits.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
@@ -220,7 +216,9 @@ export async function provisionComputer(
     deps.sandbox.isRunning
   ) {
     // The execution probe can renew the current provider deadline before reconnect.
-    if (await sandboxAllowanceUsedUp(deps, existing)) throw new SandboxAllowanceUsedError();
+    // Modified by Agental: the same check as at start, so credits are asked where they pay.
+    const liveUsedUp = await computerTimeUsedUp(deps, existing, null);
+    if (liveUsedUp) throw new SandboxAllowanceUsedError(liveUsedUp);
     const ref: ComputerRef = {
       ...toComputerRef(existing),
       ownConnection: existing.ownConnection,
@@ -255,7 +253,7 @@ export async function provisionComputer(
         data: { updatedAt: new Date(), runningSince, lastForegroundAt: new Date() },
       });
       if (retained.count !== 1) throw busy("running_claim_lost");
-      await recordComputerRunStart(deps.prisma, existing, runningSince);
+      await startComputerRun(deps, existing, runningSince);
       const damaged = await (async () => {
         await prepare(ref);
         await ensureComputerWorkspaceLayout(
@@ -281,7 +279,16 @@ export async function provisionComputer(
     }
   }
 
-  const ownConnection = await assertComputerStartAllowance(deps, existing);
+  // A computer that bills starts only while its organization has allowance left this period.
+  const startKind = (await deps.sandbox.provisionKind?.(existing.homeKey)) ?? existing.kind;
+  const ownConnection = (await deps.sandbox.ownConnection?.(existing.homeKey)) ?? false;
+  // Modified by Agental: or, where its time is taken from credits, while it has credits left.
+  const usedUp = await computerTimeUsedUp(deps, {
+    spaceId: existing.spaceId,
+    kind: startKind,
+    ownConnection,
+  });
+  if (usedUp) throw new SandboxAllowanceUsedError(usedUp);
 
   // If we first observe abandoned "booting", remember that stamp before waiting. A concurrent
   // reclaim bumps updatedAt while state stays "booting"; fencing the claim on the pre-wait
@@ -593,16 +600,15 @@ export async function provisionComputer(
       });
     }
     // The account may have disconnected its own connection since the allowance check above.
-    if (
-      ownConnection &&
-      ref.ownConnection !== true &&
-      (await sandboxAllowanceUsedUp(deps, {
+    // Modified by Agental: the same check as above, so credits are asked where they pay.
+    if (ownConnection && ref.ownConnection !== true) {
+      const lateUsedUp = await computerTimeUsedUp(deps, {
         spaceId: existing.spaceId,
         kind: ref.kind,
         ownConnection: false,
-      }))
-    )
-      throw new SandboxAllowanceUsedError();
+      });
+      if (lateUsedUp) throw new SandboxAllowanceUsedError(lateUsedUp);
+    }
     await markReplacement(ref);
     let replacement: boolean;
     try {
@@ -733,8 +739,8 @@ export async function provisionComputer(
     }
     // A computer we believed running that the provider had to resume or replace was stopped
     // or lost at the provider without us.
-    await recordComputerRunStart(
-      deps.prisma,
+    await startComputerRun(
+      deps,
       {
         ...existing,
         ...sizing,
