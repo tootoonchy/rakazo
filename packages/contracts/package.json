@@ -11,6 +11,12 @@
       "default": "./src/index.ts"
     },
     "./chart-limits": "./src/threads/chart-limits.ts",
+    "./brand": {
+      "types": "./src/brand/brand.ts",
+      "development": "./src/brand/brand.ts",
+      "default": "./src/brand/brand.ts"
+    },
+    "./brand-theme": "./src/brand/theme/theme.json",
     "./local-settings": "./src/clients/local-settings.js",
     "./agent-import": {
       "types": "./src/integrations/agent-import.ts",
