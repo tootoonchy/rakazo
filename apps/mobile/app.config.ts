@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { BRAND, brandMobileConfig, UPSTREAM_NAME } from "@rakazo/contracts/brand";
 import { isLoopbackAddress, isLoopbackHost, normalizeHost } from "@rakazo/contracts/network-host";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
@@ -6,13 +9,26 @@ const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const APPLE_TEAM_ID = /^[A-Z0-9]{10}$/;
 const EXPO_PROJECT_ID = /^[A-Za-z0-9-]+$/;
 
-export default ({ config }: ConfigContext): ExpoConfig => {
+export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const releaseContext = releaseApiUrlContext();
   if (releaseContext) {
     assertDeviceApiUrl(process.env.EXPO_PUBLIC_API_URL, releaseContext);
   }
 
-  let result = config as ExpoConfig;
+  // Modified by Agental: app.json stays as upstream wrote it and the brand is applied here. A
+  // white-label build belongs to its own Expo project, named by EXPO_OWNER and EAS_PROJECT_ID.
+  const project = { owner: process.env.EXPO_OWNER, projectId: process.env.EAS_PROJECT_ID };
+  if (
+    BRAND.name !== UPSTREAM_NAME &&
+    RELEASE_PROFILES.has(process.env.EAS_BUILD_PROFILE ?? "") &&
+    !(project.owner && project.projectId)
+  ) {
+    throw new Error("EXPO_OWNER and EAS_PROJECT_ID must name this brand's Expo project.");
+  }
+  let result = brandMobileConfig(config as ExpoConfig, project);
+  if (BRAND.name !== UPSTREAM_NAME) {
+    result = brandArtwork(result, projectRoot, `./assets/brand/${BRAND.appIds.scheme}`);
+  }
 
   // Self-signed iOS builds use their own bundle id and team. Config plugins derive extension ids
   // from ios.bundleIdentifier, and EAS appExtensions and the share extension's app group follow.
@@ -188,6 +204,30 @@ function assertDeviceApiUrl(rawApiUrl: string | undefined, releaseContext: strin
       "EXPO_PUBLIC_API_URL must not target localhost or a loopback address for physical-device builds.",
     );
   }
+}
+
+/**
+ * The brand's own icon files, wherever the config names one of upstream's: a file in `folder`
+ * replaces the file of the same name in `./assets`. The iOS icon is upstream's layered icon
+ * file, which a brand replaces with its plain icon.
+ */
+function brandArtwork(config: ExpoConfig, projectRoot: string, folder: string): ExpoConfig {
+  const own = (file: string) => existsSync(path.join(projectRoot, folder, file));
+  const swap = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      const file = /^\.\/assets\/([^/]+\.png)$/.exec(value)?.[1];
+      return file && own(file) ? `${folder}/${file}` : value;
+    }
+    if (Array.isArray(value)) return value.map(swap);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, swap(item)]));
+    }
+    return value;
+  };
+  const result = swap(config) as ExpoConfig;
+  return own("icon.png")
+    ? { ...result, ios: { ...result.ios, icon: `${folder}/icon.png` } }
+    : result;
 }
 
 /** The default server's host when native passkeys can use it: HTTPS and a domain name. */

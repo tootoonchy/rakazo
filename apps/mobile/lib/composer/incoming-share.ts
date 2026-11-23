@@ -1,3 +1,4 @@
+import { BRAND } from "@rakazo/contracts/brand";
 import Constants from "expo-constants";
 import type { Directory } from "expo-file-system";
 import { File, Paths } from "expo-file-system";
@@ -21,7 +22,8 @@ let chosen: { generation: number; threadKey: string } | null = null;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
-const DEFAULT_IOS_SHARE_APP_GROUP = "group.com.rakazo.app";
+// Modified by Agental: the default shared container follows the brand's app identifier.
+const DEFAULT_IOS_SHARE_APP_GROUP = `group.${BRAND.appIds.ios}`;
 
 /** The app group where the iOS share extension copies shared files: app.json's, or the
  * self-signed build's own (app.config.ts sets extra.iosAppGroup for RAKAZO_IOS_BUNDLE_ID). */
