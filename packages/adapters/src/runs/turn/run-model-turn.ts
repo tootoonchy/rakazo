@@ -1,5 +1,6 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import { isModelImageBlock, modelRoleConnectionId } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import {
   BACKGROUND_HELPER_TRIGGER,
   containsMeetingTranscript,
@@ -20,6 +21,7 @@ import { personSpeaker } from "../../runtime/context/history-speakers.js";
 import { turnMediaLoader } from "../../storage/thread-artifacts.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
 import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
+import { projectContextLayer } from "../assembly/project-context.prompt.js";
 import { promptVersion } from "../assembly/prompt-version.js";
 import { snapshotReply } from "../assembly/reply-snapshot.js";
 import type { AssembledTurn } from "../assembly/run-assembly.js";
@@ -273,6 +275,8 @@ function modelTurnRequest(
               delete: emailInbox && !disabledBuiltinTools.has("delete_email"),
             })
           : "",
+        // Modified by Agental: the project the Space belongs to, as a block of its own.
+        projectContextLayer(BRAND.name, turn.projectContext),
       ]
         .filter(Boolean)
         .join("\n"),
