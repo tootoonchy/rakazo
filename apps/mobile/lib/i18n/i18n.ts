@@ -1,6 +1,7 @@
 import type { Messages } from "@lingui/core";
 import { i18n } from "@lingui/core";
 import { compileMessage } from "@lingui/message-utils/compileMessage";
+import { brandI18n } from "@rakazo/i18n/brand";
 import { messages as ar } from "@rakazo/i18n/locales/ar/messages.po";
 import { messages as de } from "@rakazo/i18n/locales/de/messages.po";
 import { messages as en } from "@rakazo/i18n/locales/en/messages.po";
@@ -92,6 +93,8 @@ installPluralRules();
 // string the catalogs do not list yet falls back to its English source, which would otherwise show
 // its placeholders ("{used} of {limit} used") instead of the values.
 i18n.setMessagesCompiler(compileMessage);
+// Modified by Agental: catalogs are written in the upstream name; the brand's name is swapped in as they load.
+brandI18n(i18n);
 i18n.load("en", en);
 i18n.activate("en");
 
