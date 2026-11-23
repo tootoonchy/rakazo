@@ -55,7 +55,11 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    define: { "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId) },
+    define: {
+      "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId),
+      // Modified by Agental: the brand a build is for; unset is the white-label (see brand.ts).
+      __RAKAZO_BRAND__: JSON.stringify(process.env.RAKAZO_BRAND ?? rootEnv.RAKAZO_BRAND ?? ""),
+    },
     plugins: [
       // Rolldown pastes tldts's suffix trie into every charCodeAt call.
       dedupeTldtsTrie(),
