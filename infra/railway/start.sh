@@ -17,7 +17,10 @@ if [[ "${1:-}" != serve ]]; then
 fi
 
 # Railway computers run in their own environment; the Render template uses another provider.
-if [[ "${2:-railway}" == railway ]]; then
+# Modified by Agental: the separate sandbox environment, and the Railway API token that makes
+# it, are needed only when computers run on Railway. With another provider the service starts
+# without either.
+if [[ "${2:-railway}" == railway && "${SANDBOX_PROVIDER:-}" == railway ]]; then
   export RAILWAY_ENVIRONMENT_ID
   RAILWAY_ENVIRONMENT_ID=$(node infra/railway/sandbox-environment.mjs)
 fi
