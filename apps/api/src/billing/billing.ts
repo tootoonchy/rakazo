@@ -43,6 +43,7 @@ import {
   byokFreeUntil,
   createBillingAccount,
   creditAccount,
+  creditsUsedSinceAdded,
   expireModelCredits,
   extendByokTrialCheckout,
   hasBillingAccess,
@@ -711,9 +712,10 @@ export function createBillingService(deps: {
         const sized = supportsComputerSizing();
         const media = deps.mediaGeneration;
         const fits = media && mediaWithinAllowance(media);
-        const [credits, account, computerAllowance, mediaLeft, days, hadTrial, usage] =
+        const [credits, creditsUsed, account, computerAllowance, mediaLeft, days, hadTrial, usage] =
           await Promise.all([
             unexpiredCreditAccount(prisma, organizationId),
+            creditsUsedSinceAdded(prisma, organizationId),
             billingAccountForOrganization(prisma, organizationId),
             deps.sandbox
               ? sandboxAllowance({ prisma, sandbox: deps.sandbox }, organizationId)
@@ -763,6 +765,8 @@ export function createBillingService(deps: {
                 ? "credits"
                 : null,
           balanceUsd: Number(credits.balanceMicros) / MICROS_PER_DOLLAR,
+          creditsUsedUsd: Number(creditsUsed.usedMicros) / MICROS_PER_DOLLAR,
+          creditsAddedAt: creditsUsed.addedAt?.toISOString() ?? null,
           monthlyAmountCents: account?.creditAmountCents ?? null,
           ...(credits.mode === "credits" &&
             account?.creditAmountCents &&
