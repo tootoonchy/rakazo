@@ -164,8 +164,9 @@ import { mountSlackInstallCallback } from "./messaging/messaging-webhook.js";
 import { recordSignInEnded } from "./models/model-connect-analytics.js";
 import { apiPhoneCalls } from "./phone-calls/app-phone-calls.js";
 import type { RouterDeps } from "./router.js";
-import { createRouter, routerEnv } from "./router.js";
+import { createRouterWithContext, routerEnv } from "./router.js";
 import { handleHttpError } from "./rpc-errors.js";
+import { mountService, reportTicketsToHub } from "./service/service-wiring.js";
 import { organizationLoginBrowser } from "./spaces/organization-login-browser.js";
 import type { SpaceDeletionDeps } from "./spaces/space-deletion.js";
 import { afterSpaceDeparture } from "./spaces/space-departure.js";
@@ -316,12 +317,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const jobs =
     inMemoryJobs ?? new RunJobPublisher(prisma, new GraphileJobPublisher(jobPool!, prisma), runs!);
   foundation.useJobs(jobs);
-  const ticketChanges = createTicketChangeNotifier({
+  const boardTicketChanges = createTicketChangeNotifier({
     boardEvents,
     jobs,
     prisma,
     deploymentLabs: env.deploymentLabs,
   });
+  // Modified by Agental: a ticket the project hub created reports its changes back to it.
+  const ticketChanges = reportTicketsToHub(boardTicketChanges, prisma, env);
   const home = createAgentHomeStore(env.dataDir, prisma, process.env, {
     saveLimits: env.workspaceSaveLimits,
     pool: created.pool,
@@ -467,6 +470,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     analytics,
     partnerProgram,
     passwordAuth: env.passwordAuth,
+    serviceSignInSecret: env.serviceApi?.secret,
     breachedPasswordCheck: env.breachedPasswordCheck,
     oidc: env.oidc,
     social: env.social,
@@ -743,7 +747,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     messaging: messagingRouterStatus(messaging, env.messagingOpenSignup, env.teamChatBotId),
     env: routerEnv(env),
   };
-  const router = createRouter(routerDeps);
+  // Modified by Agental: the service API shares the context the routes use.
+  const { router, ctx: routerContext } = createRouterWithContext(routerDeps);
   const app = new Hono();
   app.onError(handleHttpError);
   const inFlight = trackInFlightRequests();
@@ -867,6 +872,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   meetingMedia?.mount(app);
   if (meetingCalendar) mountMeetingCalendarHttp(app, meetingCalendar, sessionActor);
   mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs });
+  // Modified by Agental: provisioning, sign-in links, tickets and notes for the project hub.
+  mountService(app, env, routerContext, { prisma, ticketChanges, memory });
   if (env.inboundEmail) {
     mountEmailInboundRoute(app, {
       prisma,
