@@ -1,4 +1,5 @@
 import { buildTrustedOrigins } from "@rakazo/auth";
+import { appSchemes } from "@rakazo/contracts/brand";
 import type { AppEnv } from "../env.js";
 
 type OriginEnv = Pick<AppEnv, "webOrigin" | "apiUrl" | "authUrl"> & {
@@ -11,10 +12,13 @@ type OriginEnv = Pick<AppEnv, "webOrigin" | "apiUrl" | "authUrl"> & {
  * exp:// origin is trusted: it would accept any Expo host as a redirect target.
  * The loopback entries are the Expo web dev server, trusted only outside production.
  */
+// Modified by Agental: the brand's own link scheme is trusted beside the upstream one.
+const APP_ORIGINS = appSchemes().map((scheme) => `${scheme}://`);
+
 export function mobileAuthOrigins(nodeEnv: string | undefined) {
-  if (nodeEnv === "production") return ["rakazo://"];
+  if (nodeEnv === "production") return [...APP_ORIGINS];
   return [
-    "rakazo://",
+    ...APP_ORIGINS,
     "http://localhost:8081",
     "http://127.0.0.1:8081",
     "http://localhost:19006",
@@ -24,7 +28,7 @@ export function mobileAuthOrigins(nodeEnv: string | undefined) {
 
 export function isTrustedOrigin(origin: string, env: OriginEnv) {
   if (!origin) return true;
-  if (origin.startsWith("rakazo://")) return true;
+  if (APP_ORIGINS.some((app) => origin.startsWith(app))) return true;
   return new Set(trustedRequestOrigins(env)).has(origin);
 }
 
