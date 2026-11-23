@@ -15,6 +15,7 @@ import { Prisma } from "../database/client.js";
 import { runAsSystem, runAsSystemInTransaction } from "../database/row-security.js";
 import type { FreeByokTiers } from "./billing.js";
 import { activeFreeByokTier, FREE_BYOK_ACCOUNT_SELECT, hasBillingAccess } from "./billing.js";
+import { computersBilledToCredits } from "./cost-markup.js";
 
 /**
  * The own-key tier an organization's computers get: a live own-key subscription's tier, whatever
@@ -34,6 +35,36 @@ function byokTierOf(
 }
 
 /**
+ * Modified by Agental: whether computer time is taken from the organization's credits instead of
+ * an allowance. Only where the deployment says so (`COMPUTER_USAGE_BILLING`), and only for an
+ * organization that runs on credits: one with an own-key tier, or on a trial, keeps its allowance.
+ */
+function computersFromCredits(
+  mode: string | null | undefined,
+  billing: Parameters<typeof byokTierOf>[1],
+): boolean {
+  return (
+    mode === "credits" &&
+    computersBilledToCredits() &&
+    billing?.status !== "trialing" &&
+    !byokTierOf(mode, billing)
+  );
+}
+
+/** See {@link computersFromCredits}; false for an organization that does not exist. */
+export async function chargesComputersToCredits(
+  prisma: Pick<PrismaClient, "organization">,
+  organizationId: string,
+): Promise<boolean> {
+  if (!computersBilledToCredits()) return false;
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: COMPUTER_SIZE_PLAN_SELECT,
+  });
+  return computersFromCredits(organization?.modelCredits?.mode, organization?.billing);
+}
+
+/**
  * The organization's computer allowance in cents and the moment its period began, or null when
  * it has no limit: a deployment without model-credit billing never limits computers. The period
  * is the subscription's billing period, or the calendar month in UTC without one. A cancelled
@@ -49,6 +80,8 @@ export async function sandboxAllowancePlan(
   const plan = await allowanceInputs(prisma, organizationId, now);
   if (!plan) return null;
   const { billing, mode, free, live, periodStart, since } = plan;
+  // Modified by Agental: time taken from credits has no allowance to run out of.
+  if (computersFromCredits(mode, billing)) return null;
   const tier = free?.tier ?? byokTierOf(mode, billing);
   const creditShare = (cents: number) =>
     Math.floor((cents * CREDITS_SANDBOX_ALLOWANCE_PERCENT) / 100);
