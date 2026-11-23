@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { BOT_COLOR_LIST, signInProviders } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import {
   credentialIssue,
   MAX_PASSWORD_LENGTH,
@@ -7,7 +8,7 @@ import {
   signupRequiresEmailVerification,
   suggestEmailCorrection,
 } from "@rakazo/core";
-import { Button, Input, Label, LogoAvatar } from "@rakazo/ui-web";
+import { BrandMark, Button, Input, Label, LogoAvatar } from "@rakazo/ui-web";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -716,11 +717,16 @@ export function AuthFrame({
         >
           {leading ? <div className="mb-4 self-start">{leading}</div> : null}
           <div className={surface ? "flex w-full flex-col items-center" : "contents"}>
-            <LogoAvatar
-              size={74}
-              avatarValue={BOT_COLOR_LIST.find((color) => color.id === "orange")?.hex}
-              motion={false}
-            />
+            {/* Modified by Agental: a brand with its own look shows its own mark here. */}
+            {BRAND.themed ? (
+              <BrandMark name={BRAND.name} />
+            ) : (
+              <LogoAvatar
+                size={74}
+                avatarValue={BOT_COLOR_LIST.find((color) => color.id === "orange")?.hex}
+                motion={false}
+              />
+            )}
             <h1
               aria-live="polite"
               className={
