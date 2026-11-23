@@ -307,7 +307,13 @@ export interface RakazoSetup {
   /** False where the app cannot run its own server, so setup offers only a remote one. */
   thisComputer: boolean;
   /** The page's language and its translations, keyed by the English text; empty for English. */
-  locale: { lang: string; dir: "ltr" | "rtl"; messages: Readonly<Record<string, string>> };
+  locale: {
+    lang: string;
+    dir: "ltr" | "rtl";
+    messages: Readonly<Record<string, string>>;
+    /** Modified by Agental: the product's name when a brand renames it; absent for upstream. */
+    name?: string;
+  };
   state: () => Promise<DesktopSetupState>;
   test: (url: string, headers?: Record<string, string>) => Promise<DesktopReachability>;
   save: (setup: DesktopSetup) => Promise<{ ok: boolean; error?: string }>;
