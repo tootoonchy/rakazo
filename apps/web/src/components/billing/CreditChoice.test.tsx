@@ -161,6 +161,17 @@ it.each([
   },
 );
 
+// Modified by Agental: a deployment's monthly fee is not credits.
+it("says what part of a monthly payment is credits when the deployment charges a fee", async () => {
+  const upstream = await renderChoice();
+  expect(upstream.container.textContent).toContain("AI usage included.");
+  await act(async () => upstream.root.unmount());
+  const hosted = await renderChoice({ ...status, monthlyPlatformFeeCents: 1000 });
+  expect(hosted.container.textContent).toContain("of model credits.");
+  expect(hosted.container.textContent).not.toContain("AI usage included.");
+  await act(async () => hosted.root.unmount());
+});
+
 function manageBillingButton(container: HTMLElement) {
   return Array.from(container.querySelectorAll("button")).find(
     (button) => button.textContent === "Manage billing",
