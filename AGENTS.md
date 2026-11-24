@@ -16,6 +16,7 @@ Rules a check cannot hold. `pnpm checks`, `pnpm lint`, typecheck and the PR meta
 
 - Use the `ui-design` skill for any UI work.
 - Start by asking what can be removed. Show advanced capability only when relevant; no explainer text that repeats the interface. Minimal never means unexplained: a newcomer can tell what each control acts on, a picker carries a label, one job uses one kind of control, and no raw id reaches the screen. Order lists by what matters most to users.
+- Modified by Agental: the white-label also allows the shadcn registries listed in `packages/ui-web/components.json`, for items the maintainer picked; see `docs/design-registries.md`.
 - On mobile use native controls (Expo UI SwiftUI, native header items, menus, alerts, pickers, switches) wherever they exist.
 
 ## Architecture
