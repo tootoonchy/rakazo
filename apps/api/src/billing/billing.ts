@@ -41,6 +41,7 @@ import {
   activeFreeByokTier,
   billingAccountForOrganization,
   byokFreeUntil,
+  costMarkup,
   createBillingAccount,
   creditAccount,
   creditsUsedSinceAdded,
@@ -51,6 +52,7 @@ import {
   holdsUnspentCreditGrant,
   MICROS_PER_DOLLAR,
   monthlyCreditUsage,
+  monthlyPlatformFeeCents,
   needsBillingPortal,
   organizationForMember,
   organizationOwnerHadTrial,
@@ -791,6 +793,8 @@ export function createBillingService(deps: {
           ...(canChange &&
             provider.setMonthlyCredits && { canChangeMonthlyCredits: true as const }),
           creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
+          monthlyPlatformFeeCents: monthlyPlatformFeeCents(),
+          creditsAtCost: costMarkup() === 1,
           byokPriceCents:
             BYOK_TIERS.standard.monthlyPriceCents &&
             (free
