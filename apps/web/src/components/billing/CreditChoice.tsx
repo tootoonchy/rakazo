@@ -7,6 +7,7 @@ import {
   ModelCreditAmountSchema,
   SELF_HOST_URL,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { formatBillingAmount, formatMonthlyPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import {
@@ -130,6 +131,8 @@ export function CreditChoice({
   const annualCents = offer ? offer.annualPriceCents : status.byokAnnualPriceCents;
   // A tier offered monthly only bills monthly whatever was picked before.
   const interval = annualCents ? chosenInterval : "month";
+  const fee = status.monthlyPlatformFeeCents ?? 0;
+  const creditsIncluded = formatBillingAmount(Math.max(0, amount - fee), "usd", i18n.locale);
   const [pending, setPending] = useState(false);
   const { logOut, signingOut } = useSignOut("/sign-in", toast.error);
   // A choice that answers after the plans were closed must not leave the app.
@@ -217,7 +220,8 @@ export function CreditChoice({
         <h1 className="text-heading1 font-medium">
           <Trans>Choose how to use Rakazo</Trans>
         </h1>
-        {status.freePeriodEnded ? (
+        {/* Modified by Agental: the note about upstream's free period and self-hosting is upstream's own. */}
+        {status.freePeriodEnded && BRAND.upstreamPromos ? (
           <p className="text-body text-muted-foreground">
             <Trans>
               Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's
@@ -309,7 +313,14 @@ export function CreditChoice({
               onChange={(next) => setAmount(ModelCreditAmountSchema.parse(next))}
             />
           }
-          detail={<Trans>No API key needed. AI usage included.</Trans>}
+          detail={
+            // Modified by Agental: a deployment's monthly fee is not credits.
+            fee ? (
+              <Trans>Includes {creditsIncluded} of model credits.</Trans>
+            ) : (
+              <Trans>No API key needed. AI usage included.</Trans>
+            )
+          }
           features={features}
           action={
             <Button

@@ -10,6 +10,7 @@ import {
   paymentOverdue,
   SELF_HOST_URL,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { canDeleteOrganization } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
 import { formatBillingAmount, planUsageLabel } from "@rakazo/i18n/billing";
@@ -421,6 +422,9 @@ export default function Paywall() {
   // What the chosen plan bills each period, as the terms and trial timeline state it.
   const ownKeyPrice = store?.[interval].price ?? (yearly ? usd(yearly) : monthlyPrice);
   const creditPrice = usd(amount);
+  // Modified by Agental: a deployment's monthly fee is not credits.
+  const fee = status.monthlyPlatformFeeCents ?? 0;
+  const creditsIncluded = usd(Math.max(0, amount - fee));
   const features: { label: string; ios: string; android: SymbolName; color: string }[] = [
     {
       label: t`Bots with their own computer`,
@@ -487,7 +491,8 @@ export default function Paywall() {
           <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
             {t`Put your bots to work`}
           </Text>
-          {status.freePeriodEnded ? (
+          {/* Modified by Agental: the note about upstream's free period and self-hosting is upstream's own. */}
+          {status.freePeriodEnded && BRAND.upstreamPromos ? (
             <>
               <Text style={[styles.lead, { color: tokens.mutedForeground }]}>
                 {t`Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you self-host.`}
@@ -608,7 +613,11 @@ export default function Paywall() {
                   </MenuView>
                 ),
               }}
-              detail={t`No API key needed. AI usage included.`}
+              detail={
+                fee
+                  ? t`Includes ${ph({ credits: creditsIncluded })} of model credits.`
+                  : t`No API key needed. AI usage included.`
+              }
             />
           )}
         </View>
