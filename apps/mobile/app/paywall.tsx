@@ -10,6 +10,7 @@ import {
   paymentOverdue,
   SELF_HOST_URL,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { canDeleteOrganization } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
 import { formatBillingAmount } from "@rakazo/i18n/billing";
@@ -439,7 +440,8 @@ export default function Paywall() {
           <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
             {t`Put your bots to work`}
           </Text>
-          {status.freePeriodEnded ? (
+          {/* Modified by Agental: the note about upstream's free period and self-hosting is upstream's own. */}
+          {status.freePeriodEnded && BRAND.upstreamPromos ? (
             <>
               <Text style={[styles.lead, { color: tokens.mutedForeground }]}>
                 {t`Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you self-host.`}

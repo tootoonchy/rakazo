@@ -11,11 +11,11 @@ the `apps-release` environment of the repository and in the Expo project.
 
 One config (`packages/contracts/src/brand/brand.ts`) names the apps:
 
-| | iOS | Android | Desktop |
-| --- | --- | --- | --- |
-| Name | Agental | Agental | Agental |
+|            | iOS               | Android           | Desktop               |
+| ---------- | ----------------- | ----------------- | --------------------- |
+| Name       | Agental           | Agental           | Agental               |
 | Identifier | `com.agental.app` | `com.agental.app` | `com.agental.desktop` |
-| Links | `agental://` | `agental://` | none |
+| Links      | `agental://`      | `agental://`      | none                  |
 
 - **Mobile.** `apps/mobile/app.json` stays as upstream wrote it. `app.config.ts` applies the
   brand to it: name, link schemes, the app and extension identifiers, the shared container, the
@@ -34,27 +34,27 @@ has no update feed at all.
 
 ## Accounts to create first
 
-| Account | Needed for | Lead time |
-| --- | --- | --- |
-| Apple Developer Program, as the company | iOS app, macOS signing and notarization | Days to weeks (company verification) |
-| Google Play Console, as the company | Android app | Days (identity verification, then testing rules for new accounts) |
-| Expo | Mobile builds, over-the-air updates, push delivery | Minutes |
-| Firebase project | Android push | Minutes |
-| Windows code signing (a trusted signing account or an EV certificate) | Windows installer without warnings | Days to weeks |
+| Account                                                               | Needed for                                         | Lead time                                                         |
+| --------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
+| Apple Developer Program, as the company                               | iOS app, macOS signing and notarization            | Days to weeks (company verification)                              |
+| Google Play Console, as the company                                   | Android app                                        | Days (identity verification, then testing rules for new accounts) |
+| Expo                                                                  | Mobile builds, over-the-air updates, push delivery | Minutes                                                           |
+| Firebase project                                                      | Android push                                       | Minutes                                                           |
+| Windows code signing (a trusted signing account or an EV certificate) | Windows installer without warnings                 | Days to weeks                                                     |
 
 ## Settings
 
 Create an `apps-release` environment in the repository with required reviewers, then add:
 
-| Name | Kind | Used by |
-| --- | --- | --- |
-| `EXPO_TOKEN` | secret | mobile builds |
-| `EXPO_OWNER` | variable | the Expo account that owns the project |
-| `EAS_PROJECT_ID` | variable | the Expo project |
-| `APP_URL` | variable | the hosted app the apps open, such as `https://app.example.com` |
-| `DESKTOP_MAC_CSC_LINK` | secret | Developer ID Application certificate and key, base64 P12 |
-| `DESKTOP_MAC_CSC_KEY_PASSWORD` | secret | the P12 password |
-| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | secrets | notarization |
+| Name                                                       | Kind     | Used by                                                         |
+| ---------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| `EXPO_TOKEN`                                               | secret   | mobile builds                                                   |
+| `EXPO_OWNER`                                               | variable | the Expo account that owns the project                          |
+| `EAS_PROJECT_ID`                                           | variable | the Expo project                                                |
+| `APP_URL`                                                  | variable | the hosted app the apps open, such as `https://app.example.com` |
+| `DESKTOP_MAC_CSC_LINK`                                     | secret   | Developer ID Application certificate and key, base64 P12        |
+| `DESKTOP_MAC_CSC_KEY_PASSWORD`                             | secret   | the P12 password                                                |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | secrets  | notarization                                                    |
 
 In the Expo project's `production` environment, set the same `EXPO_OWNER`, `EAS_PROJECT_ID` and
 `EXPO_PUBLIC_API_URL` (the build machines read the app config again), and `GOOGLE_SERVICES_JSON`
@@ -63,11 +63,11 @@ as a secret file for Android push.
 Once the hosted app and the store listings exist, name them. None is a secret, and each must be
 an `https` address or it is ignored:
 
-| Name | Where | What it is |
-| --- | --- | --- |
-| `RAKAZO_CLOUD_URL` | the server, and the desktop build (the workflow passes `APP_URL`) | the hosted app the desktop app opens first |
-| `BRAND_IOS_STORE_URL`, `BRAND_ANDROID_STORE_URL`, `BRAND_ANDROID_APK_URL` | the server | the store listings and the direct Android download |
-| `EXPO_PUBLIC_BRAND_IOS_STORE_URL`, `EXPO_PUBLIC_BRAND_ANDROID_STORE_URL`, `EXPO_PUBLIC_BRAND_ANDROID_APK_URL` | the Expo project's `production` environment | the same three, built into the mobile app |
+| Name                                                                                                          | Where                                                             | What it is                                         |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
+| `RAKAZO_CLOUD_URL`                                                                                            | the server, and the desktop build (the workflow passes `APP_URL`) | the hosted app the desktop app opens first         |
+| `BRAND_IOS_STORE_URL`, `BRAND_ANDROID_STORE_URL`, `BRAND_ANDROID_APK_URL`                                     | the server                                                        | the store listings and the direct Android download |
+| `EXPO_PUBLIC_BRAND_IOS_STORE_URL`, `EXPO_PUBLIC_BRAND_ANDROID_STORE_URL`, `EXPO_PUBLIC_BRAND_ANDROID_APK_URL` | the Expo project's `production` environment                       | the same three, built into the mobile app          |
 
 Until they are set, the apps show no store, review or "update from the store" links.
 
