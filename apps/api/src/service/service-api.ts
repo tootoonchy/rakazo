@@ -319,7 +319,7 @@ async function connectProjectTools(
   }
   for (const botId of botIds) {
     await prisma.botMcpServer.upsert({
-      where: { botId_serverId: { botId, serverId: server.id } },
+      where: { botId_serverId_userId: { botId, serverId: server.id, userId: actor.userId } },
       create: { spaceId: actor.spaceId, userId: actor.userId, botId, serverId: server.id },
       update: {},
     });

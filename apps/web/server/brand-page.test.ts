@@ -24,6 +24,15 @@ describe("the white-label page", () => {
     expect(branded).toContain("<title>Agental</title>");
     expect(branded).toContain(BRANDS.agental.description);
     expect(branded).not.toContain(UPSTREAM_NAME);
+    // Upstream's tagline and preview picture are its own.
+    expect(branded).toContain(`property="og:description" content="${BRANDS.agental.description}"`);
+    expect(branded).not.toContain("og-image");
+    expect(branded).not.toContain("Your keys");
+  });
+
+  it("leaves the upstream page as written", () => {
+    const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
+    expect(brandIndexHtml(html, BRANDS.upstream)).toBe(html);
   });
 
   it("has no theme for the upstream identity, so its default deploy is unchanged", () => {
