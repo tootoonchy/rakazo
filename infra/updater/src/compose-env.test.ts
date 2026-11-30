@@ -44,7 +44,24 @@ const KUBERNETES_SANDBOX =
 const LOCAL_VM = "Mac VM computers, which only the desktop app's native stack runs";
 const PROTECTED_BROWSER_HOST =
   "the protected sign-in launcher uses host paths and runs on the container engine host";
+// Modified by Agental: the white-label's own settings; it deploys on Railway, not Compose.
+const WHITE_LABEL =
+  "a white-label setting, set on the Railway service; Compose stays as upstream has it";
 const NOT_PASSED: Record<string, string> = {
+  COMPUTER_USAGE_BILLING: WHITE_LABEL,
+  COST_MARKUP: WHITE_LABEL,
+  DAILY_CREDIT_CAP_CENTS: WHITE_LABEL,
+  EXPO_PUBLIC_API_URL: WHITE_LABEL,
+  EXPO_PUBLIC_BRAND_ANDROID_APK_URL: WHITE_LABEL,
+  EXPO_PUBLIC_BRAND_ANDROID_STORE_URL: WHITE_LABEL,
+  EXPO_PUBLIC_BRAND_IOS_STORE_URL: WHITE_LABEL,
+  MONTHLY_PLATFORM_FEE_CENTS: WHITE_LABEL,
+  PREMIUM_MODEL_OUTPUT_USD: WHITE_LABEL,
+  PROJECT_HUB_SECRET: WHITE_LABEL,
+  PROJECT_HUB_TOOLS_URL: WHITE_LABEL,
+  PROJECT_HUB_URL: WHITE_LABEL,
+  RAKAZO_BRAND: WHITE_LABEL,
+  SERVICE_API_SECRET: WHITE_LABEL,
   VITEST: "set by the test runner",
   OWNER_EMAIL: "bootstrap-owner CLI input, passed on its own command line",
   OWNER_PASSWORD: "bootstrap-owner CLI input, passed on its own command line",
@@ -101,7 +118,9 @@ const NOT_PASSED: Record<string, string> = {
  */
 const DENIED = {
   api: ["DATABASE_MIGRATION_URL"],
-  worker: ["BETTER_AUTH_SECRET", "DATABASE_MIGRATION_URL"],
+  // Modified by Agental: the white-label's plan script reads the payment key from a shared
+  // package; it is run by hand, and the worker never receives the key.
+  worker: ["BETTER_AUTH_SECRET", "DATABASE_MIGRATION_URL", "STRIPE_SECRET_KEY"],
 } as const;
 
 /** Reads a source scan cannot see: names held in constants or read by third-party SDKs. */
