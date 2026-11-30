@@ -66,6 +66,7 @@ import type { AgentImportServices } from "../bots/agent-import.js";
 import {
   agentImportSetupState,
   createImportedBot,
+  createImportedBots,
   previewAgentImport,
 } from "../bots/agent-import.js";
 import { deleteAgentSecret, listAgentSecrets, putAgentSecret } from "../bots/agent-secrets.js";
@@ -341,8 +342,7 @@ export function botsRoutes(ctx: RouterContext) {
         repos.listBots(context.actor, { archived: true }),
       ),
       get: authed.bots.get.handler(async ({ context, input }) => {
-        const found = (await repos.listBots(context.actor)).find((bot) => bot.id === input.botId);
-        if (!found) throw new IsolationError();
+        const found = await repos.getBotView(context.actor, input.botId);
         return { ...found, meetingsEnabled: await deps.meetings?.visible(context.actor, found.id) };
       }),
       create: authed.bots.create.handler(async ({ context, input }) => {
@@ -360,6 +360,9 @@ export function botsRoutes(ctx: RouterContext) {
       // An imported bot starts inert: no intro run, paused routines, unapproved servers.
       importCreate: authed.bots.importCreate.handler(async ({ context, input }) =>
         createImportedBot(agentImportServices, context.actor, input, context.signal),
+      ),
+      importMany: authed.bots.importMany.handler(async ({ context, input }) =>
+        createImportedBots(agentImportServices, context.actor, input, context.signal),
       ),
       importSetupState: authed.bots.importSetupState.handler(async ({ context, input }) =>
         agentImportSetupState(agentImportServices as AgentImportServices, context.actor, input),
@@ -509,10 +512,7 @@ export function botsRoutes(ctx: RouterContext) {
         for (const setting of changedBotSettings(existing, input)) {
           deps.analytics?.capture(context.actor.userId, { name: "bot_setting_changed", setting });
         }
-        const bots = await repos.listBots(context.actor);
-        const bot = bots.find((b) => b.id === input.botId);
-        if (!bot) throw new IsolationError();
-        return bot;
+        return repos.getBotView(context.actor, input.botId);
       }),
       restoreInstructions: authed.bots.restoreInstructions.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
@@ -528,7 +528,7 @@ export function botsRoutes(ctx: RouterContext) {
           expectedInstructions: input.expectedInstructions,
           instructionRestore: { versionId: input.versionId, undo: input.undo },
         });
-        return (await repos.listBots(context.actor)).find((bot) => bot.id === input.botId)!;
+        return repos.getBotView(context.actor, input.botId);
       }),
       setComputer: authed.bots.setComputer.handler(async ({ context, input }) => {
         const { bot, switched } = await switchBotComputer(
@@ -624,6 +624,58 @@ export function botsRoutes(ctx: RouterContext) {
         if (!plaintext) throw new ClientError("NOT_FOUND", "Not Found");
         return {
           secret: plaintext,
+          path: botInboundPath(bot.id, "webhook"),
+          webhookConfigured: true as const,
+        };
+      }),
+      ensureWebhookSecret: authed.bots.ensureWebhookSecret.handler(async ({ context, input }) => {
+        const bot = await repos.getBot(context.actor, input.botId);
+        const existing = {
+          path: botInboundPath(bot.id, "webhook"),
+          webhookConfigured: true as const,
+        };
+        if (bot.userId !== context.actor.userId) {
+          // Any member can add a webhook to their routine on a bot that has a key; only making one
+          // is the creator's.
+          const current = await deps.prisma.bot.findUnique({
+            where: { id: bot.id },
+            select: { webhookSecretId: true },
+          });
+          if (current?.webhookSecretId) return existing;
+          throw new ClientError("FORBIDDEN", "Only the bot's creator can set its webhook key.");
+        }
+        // Without `replace`, a key the bot already has is kept, and of two calls at once only one
+        // saves its key, so a device that asks again never revokes one in use.
+        const created = await storeBotWebhookKey(
+          { prisma: deps.prisma, secretStore: deps.secrets },
+          bot,
+          {
+            operationId: "bots.ensureWebhookSecret",
+            traceId: "bots.ensureWebhookSecret",
+            spaceId: context.actor.spaceId,
+            userId: context.actor.userId,
+            signal: context.signal ?? new AbortController().signal,
+          },
+          { replace: false },
+        );
+        if (created) {
+          // Audited here rather than in the table, so a call that keeps the key records nothing.
+          await recordSecurityEvent({
+            type: "credential.created",
+            userId: context.actor.userId,
+            spaceId: context.actor.spaceId,
+            metadata: { procedure: "bots.ensureWebhookSecret", kind: "webhook", botId: bot.id },
+          });
+        } else {
+          // Nothing saved: the bot kept its key, or was deleted while the new one was sealed.
+          const current = await deps.prisma.bot.findUnique({
+            where: { id: bot.id },
+            select: { webhookSecretId: true },
+          });
+          if (!current?.webhookSecretId) throw new ClientError("NOT_FOUND", "Not Found");
+        }
+        return {
+          ...(created ? { secret: created } : {}),
           path: botInboundPath(bot.id, "webhook"),
           webhookConfigured: true as const,
         };
@@ -841,8 +893,12 @@ export function botsRoutes(ctx: RouterContext) {
         return uses;
       }),
       remove: authed.vault.remove.handler(async ({ context, input }) => {
-        await forgetBotSecret(deps.prisma, vaultScope(context.actor, input.scope), input.name);
-        return { ok: true as const };
+        const { removed } = await forgetBotSecret(
+          deps.prisma,
+          vaultScope(context.actor, input.scope),
+          input.name,
+        );
+        return { ok: true as const, removed };
       }),
     },
     botSecrets: {
@@ -857,8 +913,12 @@ export function botsRoutes(ctx: RouterContext) {
       }),
       remove: authed.botSecrets.remove.handler(async ({ context, input }) => {
         await repos.getBot(context.actor, input.botId);
-        await forgetBotSecret(deps.prisma, vaultScope(context.actor), input.name);
-        return { ok: true as const };
+        const { removed } = await forgetBotSecret(
+          deps.prisma,
+          vaultScope(context.actor),
+          input.name,
+        );
+        return { ok: true as const, removed };
       }),
     },
   };
