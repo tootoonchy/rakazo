@@ -132,9 +132,9 @@ describe("service_call", () => {
   it("shows and settles at the deployment's markup when it sets one", async () => {
     vi.mocked(paidServiceMarkup).mockReturnValue(2);
     const provider = new FakePaidServiceProvider();
-    expect(await serviceSearchFromTool(provider, context, { query: "email" }, true)).toEqual({
-      services: [expect.objectContaining({ id: "people.email", price_usd: 0.01 })],
-    });
+    expect(await findPaidServices(provider, "email", context, true)).toEqual([
+      expect.objectContaining({ id: "people.email", price_usd: 0.01 }),
+    ]);
     const result = await serviceCallFromTool(
       { prisma, provider, billing: true },
       scope,
