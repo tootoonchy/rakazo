@@ -5,6 +5,7 @@ import {
   ModelCreditAmountSchema,
   SELF_HOST_URL,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { formatBillingAmount, formatMonthlyPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button, Card, CardContent, CardFooter, CardHeader } from "@rakazo/ui-web";
@@ -183,7 +184,8 @@ export function CreditChoice({
         <h1 className="text-heading1 font-medium">
           <Trans>Choose how to use Rakazo</Trans>
         </h1>
-        {status.freePeriodEnded ? (
+        {/* Modified by Agental: the note about upstream's free period and self-hosting is upstream's own. */}
+        {status.freePeriodEnded && BRAND.upstreamPromos ? (
           <p className="text-body text-muted-foreground">
             <Trans>
               Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's

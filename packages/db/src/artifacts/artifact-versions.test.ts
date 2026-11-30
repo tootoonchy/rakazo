@@ -1,11 +1,12 @@
+// Modified by Agental: imports sorted. The white-label lints this folder, which it keeps in the Railway upload.
 import { describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../database/client.js";
+import { Prisma } from "../database/client.js";
 import {
   LISTED_ARTIFACT,
   resolveNextArtifactVersion,
   withResolvedArtifactVersion,
 } from "./artifact-versions.js";
-import type { PrismaClient } from "../database/client.js";
-import { Prisma } from "../database/client.js";
 
 function versionConflict(): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {

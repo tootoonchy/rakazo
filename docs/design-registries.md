@@ -5,11 +5,11 @@
 Besides the official shadcn registry, the white-label's `packages/ui-web/components.json` lists four registries the
 maintainer chose. The file holds only `${NAME}` references; values never enter the repository.
 
-| Registry | Address | Secret | Sent as |
-| --- | --- | --- | --- |
-| `@uiarc` | `https://uiarc.dev/r/{name}.json` | none | |
-| `@uiarc-pro` | `https://uiarc.dev/r/pro/{name}.json` | `ARC_PRO_TOKEN` | `Authorization: Bearer …` |
-| `@cult-ui-pro` | `https://pro.cult-ui.com/api/registry/{name}` | `CULT_PRO_API_KEY` | `X-API-Key: …` |
+| Registry       | Address                                           | Secret               | Sent as                   |
+| -------------- | ------------------------------------------------- | -------------------- | ------------------------- |
+| `@uiarc`       | `https://uiarc.dev/r/{name}.json`                 | none                 |                           |
+| `@uiarc-pro`   | `https://uiarc.dev/r/pro/{name}.json`             | `ARC_PRO_TOKEN`      | `Authorization: Bearer …` |
+| `@cult-ui-pro` | `https://pro.cult-ui.com/api/registry/{name}`     | `CULT_PRO_API_KEY`   | `X-API-Key: …`            |
 | `@aisdkagents` | `https://www.aisdkagents.com/pro-registry/{name}` | `AISDK_AGENTS_TOKEN` | `Authorization: Bearer …` |
 
 ## Secrets

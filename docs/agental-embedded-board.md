@@ -70,7 +70,7 @@ renders only the board. Allow framing from the hub's exact origin.
 
 ### C. Put both under one site, then frame
 
-If the operator is served from a subdomain of the hub's own domain, the two are the same *site*
+If the operator is served from a subdomain of the hub's own domain, the two are the same _site_
 as far as cookies go. A normal `SameSite=Lax` session cookie is then sent inside the frame, and
 the existing one-time sign-in works unchanged.
 
@@ -101,13 +101,13 @@ project's tickets filtered.
 
 ## Comparison
 
-| | Works in all browsers | New auth surface | Duplicate UI | Upstream changes to carry | Needs DNS |
-| --- | --- | --- | --- | --- | --- |
-| A. Board from the service API | Yes | None | Yes (a board) | One endpoint | No |
-| B. Frame with an embed pass | Depends on the session choice | Large | No | Many | No |
-| C. One site, then frame | Yes | Small | No | Few | Yes |
-| D. Proxy under a path | Yes | Medium | No | Many | No |
-| E. Better link | Yes | None | No | None | No |
+|                               | Works in all browsers         | New auth surface | Duplicate UI  | Upstream changes to carry | Needs DNS |
+| ----------------------------- | ----------------------------- | ---------------- | ------------- | ------------------------- | --------- |
+| A. Board from the service API | Yes                           | None             | Yes (a board) | One endpoint              | No        |
+| B. Frame with an embed pass   | Depends on the session choice | Large            | No            | Many                      | No        |
+| C. One site, then frame       | Yes                           | Small            | No            | Few                       | Yes       |
+| D. Proxy under a path         | Yes                           | Medium           | No            | Many                      | No        |
+| E. Better link                | Yes                           | None             | No            | None                      | No        |
 
 ## Recommendation
 
