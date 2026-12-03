@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { AccountChatPreferencesPatch } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { APP_LOCALE_LABELS } from "@rakazo/core";
 import { appIconLabel } from "@rakazo/i18n/app-icon";
 import * as Notifications from "expo-notifications";
@@ -283,7 +284,8 @@ export default function General() {
             title={t`Language`}
             value={APP_LOCALE_LABELS[locale]}
           />
-          {appIcon?.supported ? (
+          {/* Modified by Agental: the choices are upstream's own characters, so a brand with its own icon offers none. */}
+          {appIcon?.supported && !BRAND.iconPath ? (
             <SettingsRow
               accessibilityRole="button"
               accessibilityLabel={t`App icon`}

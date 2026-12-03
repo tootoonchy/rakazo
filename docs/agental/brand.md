@@ -22,6 +22,9 @@ web app already reads for `RAKAZO_THEME`.
 | Sign-in mark                                        | `BrandMark` replaces the upstream mascot on the sign-in screen.                                                                                                                                                           |
 | Sign-in prompts (passkeys, authenticator apps)      | The auth server's app name reads the brand.                                                                                                                                                                               |
 | Credits                                             | Account menu, "Open-source licenses": the project this is built on, its license and the `NOTICE` file.                                                                                                                    |
+| App icon choice (Settings)                          | Hidden: the choices are upstream's own characters. A brand with its own icon folder offers none, on desktop and on the phone.                                                                                             |
+| Pages installed as apps                             | Named after the page, with the page's own icon. On a computer they are kept in a folder named after the brand ("Agental Apps").                                                                                           |
+| The API's description (`/api/v1/openapi.json`)      | Titled with the brand's name, without the link to upstream's docs.                                                                                                                                                        |
 
 ## What is deliberately not renamed
 
@@ -51,3 +54,6 @@ the change, so a conflict is easy to recognise.
 - The desktop and mobile apps take the brand when they are built, and have not been built for a
   store or signed yet: see [agental-apps-release.md](../agental-apps-release.md).
 - The icons are a plain placeholder mark until the brand's own artwork is supplied.
+- A few links still open upstream's site: the operator-only Admin page (upgrade guide), the docs a
+  bot reads to answer how-to questions, the plugin and integration pages, and the welcome email's
+  download links.

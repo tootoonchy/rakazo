@@ -4,8 +4,8 @@ name: agental-deploy
 #
 # Deploys the white-label branch to Railway.
 #   staging     every push to agental-whitelabel (a merged pull request) deploys by itself, and
-#               so does a push to an upstream-sync branch (agental-whitelabel-sync-*), so a sync
-#               is tried on staging before it is merged
+#               so does a push to an upstream-sync branch (agental-whitelabel-sync-* or
+#               agental-whitelabel-rebase-*), so a sync is tried on staging before it is merged
 #   production  only when someone starts this workflow by hand and picks "production", and then
 #               only after a reviewer approves the run: the `production` environment in this
 #               repository's settings must have required reviewers, which is what makes that
@@ -17,7 +17,7 @@ name: agental-deploy
 # deploy, as a JSON list; see docs/agental-deploy.md. With no token set the job does nothing.
 on:
   push:
-    branches: [agental-whitelabel, "agental-whitelabel-sync-*"]
+    branches: [agental-whitelabel, "agental-whitelabel-sync-*", "agental-whitelabel-rebase-*"]
   workflow_dispatch:
     inputs:
       target:
@@ -36,7 +36,8 @@ jobs:
     # staging only.
     if: >-
       github.ref == 'refs/heads/agental-whitelabel' ||
-      (startsWith(github.ref, 'refs/heads/agental-whitelabel-sync-') &&
+      ((startsWith(github.ref, 'refs/heads/agental-whitelabel-sync-') ||
+      startsWith(github.ref, 'refs/heads/agental-whitelabel-rebase-')) &&
       (github.event.inputs.target || 'staging') == 'staging')
     runs-on: ubuntu-latest
     timeout-minutes: 45

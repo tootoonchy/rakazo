@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AppIcon } from "@rakazo/contracts";
 import { APP_ICONS, isAppIcon } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { appIconLabel } from "@rakazo/i18n/app-icon";
 import { ToggleGroup, ToggleGroupItem } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,8 @@ const APP_ICON_KEY = ["desktop", "appIcon"] as const;
 
 /** Only the desktop app can change its own Dock or taskbar icon. */
 export function AppIconPicker() {
-  const bridge = desktopBridge()?.appIcon;
+  // Modified by Agental: the choices are upstream's own characters, so a brand with its own icon offers none.
+  const bridge = BRAND.iconPath ? undefined : desktopBridge()?.appIcon;
   return bridge ? <DesktopAppIconPicker bridge={bridge} /> : null;
 }
 

@@ -1,4 +1,5 @@
 import { CreateTaskInputSchema, PublicTaskSchema, TaskMessageInputSchema } from "@rakazo/contracts";
+import { BRAND, UPSTREAM_NAME } from "@rakazo/contracts/brand";
 import * as z from "zod";
 import { ChatCompletionRequestSchema } from "./openai-compat.js";
 
@@ -72,12 +73,15 @@ const taskId = {
 export const PUBLIC_API_OPENAPI = {
   openapi: "3.1.0",
   info: {
-    title: "Rakazo API",
+    // Modified by Agental: the API describes itself under the brand, without upstream's docs link.
+    title: `${BRAND.name} API`,
     version: "1",
     description:
       "Hand work to your bots from scripts and other agents. An API key acts as you: it can use the bots you can use. Each key may make 60 requests a minute.",
   },
-  externalDocs: { url: "https://rakazo.com/docs/bot-api/" },
+  ...(BRAND.name === UPSTREAM_NAME
+    ? { externalDocs: { url: "https://rakazo.com/docs/bot-api/" } }
+    : {}),
   servers: [{ url: "/api/v1" }],
   security: [{ bearerAuth: [] }],
   paths: {
