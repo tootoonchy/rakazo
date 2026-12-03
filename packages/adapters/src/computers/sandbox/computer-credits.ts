@@ -21,7 +21,7 @@ type Deps = { prisma: PrismaClient; sandbox: SandboxProvider };
  */
 async function creditedComputer(
   deps: Deps,
-  computer: { spaceId: string; kind: string; size?: string | null },
+  computer: { spaceId: string; kind: string; size?: string | null; ownConnection?: boolean },
 ): Promise<{ organizationId: string; hourlyCostMicros: number } | null> {
   if (!computersBilledToCredits()) return null;
   const hourlyCostMicros = sandboxHourlyCostMicros(deps.sandbox, computer);
@@ -61,7 +61,13 @@ export async function startComputerRun(
  */
 export async function computerTimeUsedUp(
   deps: Deps,
-  computer: { id?: string; spaceId: string; kind: string; runningSince?: Date | null },
+  computer: {
+    id?: string;
+    spaceId: string;
+    kind: string;
+    runningSince?: Date | null;
+    ownConnection?: boolean;
+  },
   takeThrough: Date | null = new Date(),
 ): Promise<string | null> {
   const credited = await creditedComputer(deps, computer);

@@ -8,11 +8,11 @@ how that is set, what a person pays and gets, and what is still missing.
 
 The hosted deployment sets `COST_MARKUP=2` and `MONTHLY_PLATFORM_FEE_CENTS=5000`.
 
-| Payment | Credits granted | How credits are spent |
-| --- | --- | --- |
+| Payment                | Credits granted                                            | How credits are spent                                                                            |
+| ---------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Operator, $200 a month | $150 (15,000 credits): the $50 platform fee is not credits | Model calls, and computer time when `COMPUTER_USAGE_BILLING=credits`, take twice their real cost |
-| Top-up, any amount | All of it: a top-up carries no fee | The same, at twice real cost |
-| Own Key, $99 a month | None: calls on the person's own key are not charged | Computer time comes from the plan's allowance |
+| Top-up, any amount     | All of it: a top-up carries no fee                         | The same, at twice real cost                                                                     |
+| Own Key, $99 a month   | None: calls on the person's own key are not charged        | Computer time comes from the plan's allowance                                                    |
 
 The plan page says this as it is: with a fee, the Credits plan reads "Includes $150 of model
 credits." instead of "All $200 goes to model usage.", and "Models at provider cost" is shown only
@@ -21,12 +21,12 @@ shows upstream's copy.
 
 ## Built
 
-| Setting                      | Effect                                                                                                                                                                                                                                                   | Unset                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `COST_MARKUP`                | Credits taken per dollar of real cost, on the deployment's own key. `2` takes two dollars of credits for each dollar the provider reports. Applied when credits are held before a call and when the call is settled, so a hold always covers the charge. | `1`: at cost, as upstream  |
-| `MONTHLY_PLATFORM_FEE_CENTS` | The part of each monthly plan payment that is the deployment's fee, not credits. `5000` turns a $200 monthly payment into $150 of credits. A one-time top-up carries no fee.                                                                             | `0`: every cent is credits |
-| `DAILY_CREDIT_CAP_CENTS`     | The most credits one organization's work may take in a UTC day, whatever its balance. `2000` stops new work after $20 of credits in a day. Open holds count, so work in flight cannot overshoot it.                                                      | No daily cap, as upstream  |
-| `COMPUTER_USAGE_BILLING`     | What pays for computer time. `credits` takes the time of organizations that run on credits from those credits, at the real hourly cost times `COST_MARKUP`. Organizations on their own key keep their plan's allowance. | `allowance`: every plan includes computer time, as upstream |
+| Setting                      | Effect                                                                                                                                                                                                                                                   | Unset                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `COST_MARKUP`                | Credits taken per dollar of real cost, on the deployment's own key. `2` takes two dollars of credits for each dollar the provider reports. Applied when credits are held before a call and when the call is settled, so a hold always covers the charge. | `1`: at cost, as upstream                                   |
+| `MONTHLY_PLATFORM_FEE_CENTS` | The part of each monthly plan payment that is the deployment's fee, not credits. `5000` turns a $200 monthly payment into $150 of credits. A one-time top-up carries no fee.                                                                             | `0`: every cent is credits                                  |
+| `DAILY_CREDIT_CAP_CENTS`     | The most credits one organization's work may take in a UTC day, whatever its balance. `2000` stops new work after $20 of credits in a day. Open holds count, so work in flight cannot overshoot it.                                                      | No daily cap, as upstream                                   |
+| `COMPUTER_USAGE_BILLING`     | What pays for computer time. `credits` takes the time of organizations that run on credits from those credits, at the real hourly cost times `COST_MARKUP`. Organizations on their own key keep their plan's allowance.                                  | `allowance`: every plan includes computer time, as upstream |
 
 - **A client can have its own daily cap.** `POST /api/v1/service/credits` with `daily_cap_cents`
   sets it for one Space's organization; `null` returns it to `DAILY_CREDIT_CAP_CENTS`. The change
@@ -92,11 +92,11 @@ recorded cost with a customer price, and the markup would be applied on top of i
 
 ## The two plans, and how far configuration gets
 
-| Plan                   | Wanted                                                                         | Today                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits. |
+| Plan                   | Wanted                                                                         | Today                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                      |
 | Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyPlan` in the brand config), in place of upstream's tiers: $99 a month with $40 of computer time. Calls on the person's key are not charged. |
-| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                 |
+| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                      |
 
 ## Creating the plans in Stripe
 

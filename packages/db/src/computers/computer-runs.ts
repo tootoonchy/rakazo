@@ -43,6 +43,7 @@ export async function recordComputerRunStart(
     providerRef: string | null;
     runningSize?: string | null;
     runningSizeSince?: Date | null;
+    ownConnection?: boolean;
     /** Modified by Agental: set when the run's time is taken from credits; see computer-credits. */
     creditRateMicros?: number | null;
   },
@@ -65,6 +66,7 @@ export async function recordComputerRunStart(
           userId: computer.userId,
           kind: computer.kind,
           providerRef: computer.providerRef,
+          ownConnection: computer.ownConnection ?? false,
           ...(computer.runningSizeSince?.getTime() === startedAt.getTime() && {
             size: computer.runningSize,
           }),
@@ -190,8 +192,8 @@ async function repairComputerRuns(
   // A booting computer may still carry the start of its previous stretch, so only rows that
   // finished starting count. The start is the one time it was seen; this pass reads only the row. Host computers are never recorded (see recordComputerRunStart).
   await prisma.$executeRaw`
-    INSERT INTO "computer_runs" ("id", "computerId", "spaceId", "userId", "kind", "providerRef", "startedAt", "lastSeenAt", "size")
-    SELECT gen_random_uuid()::text, c."id", c."spaceId", c."userId", c."kind", c."providerRef", c."runningSince", c."runningSince",
+    INSERT INTO "computer_runs" ("id", "computerId", "spaceId", "userId", "kind", "providerRef", "ownConnection", "startedAt", "lastSeenAt", "size")
+    SELECT gen_random_uuid()::text, c."id", c."spaceId", c."userId", c."kind", c."providerRef", c."ownConnection", c."runningSince", c."runningSince",
       CASE WHEN c."runningSizeSince" = c."runningSince" THEN c."runningSize" END
     FROM "computers" AS c
     WHERE c."state" IN ('running', 'suspending')
