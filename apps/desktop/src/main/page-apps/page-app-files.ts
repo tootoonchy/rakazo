@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PAGE_APP_TOKEN } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { PAGE_APP_ID } from "./bundle-name.js";
 
 /**
@@ -82,7 +83,8 @@ export async function writeServerOverride(appId: string, server: string, appData
 }
 
 export function pageAppsFolder(home = os.homedir()): string {
-  return path.join(home, "Applications", "Rakazo Apps");
+  // Modified by Agental: the folder people see in Finder carries the brand's name.
+  return path.join(home, "Applications", `${BRAND.name} Apps`);
 }
 
 /** Where every app keeps its own data, inside the system's app data folder (Electron's `appData`). */
