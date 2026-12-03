@@ -1113,6 +1113,23 @@ describe("BoatSandboxProvider", () => {
     }
   });
 
+  it("resends a command Boat refused while the sandbox restores its disk", async () => {
+    const run = vi.spyOn(FakeBoatApi.prototype, "command");
+    const { provider, computer } = await boat();
+    await provider.prepare(computer, context);
+    run.mockRejectedValueOnce(
+      boatError(502, "sandbox_direct_failed", "sandbox_restoring", { retryable: true }),
+    );
+    const events = [];
+    for await (const event of provider.execute(computer, { argv: ["echo", "awake"] }, context)) {
+      events.push(event);
+    }
+    expect(events).toEqual([
+      { type: "stdout", data: "awake\n" },
+      { type: "exit", code: 0 },
+    ]);
+  });
+
   it("retries a Boat server error once for reads but never resends a command", async () => {
     const lookup = FakeBoatApi.prototype.get;
     const get = vi.spyOn(FakeBoatApi.prototype, "get");
@@ -2622,7 +2639,7 @@ describe("BoatSandboxProvider", () => {
   it.each([
     ["timed out", { exitCode: 124, timedOut: true }, "timed out"],
     ["met an unreadable file", { exitCode: 3, timedOut: false }, "an entry could not be read"],
-  ])("reports a workspace archive that %s without its output", async (name, ending, status) => {
+  ])("reports a workspace archive that %s without its output", async (_name, ending, status) => {
     const output = "/home/user/rakazo-home/private.txt\n";
     const run = FakeBoatApi.prototype.command;
     vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
@@ -2645,7 +2662,7 @@ describe("BoatSandboxProvider", () => {
     const error = await exportAll(provider, computer).catch((failure: Error) => failure);
 
     const failure = error instanceof WorkspaceSaveFailedError ? error.cause : error;
-    expect(error instanceof WorkspaceSaveFailedError).toBe(name === "timed out");
+    expect(error).toBeInstanceOf(WorkspaceSaveFailedError);
     expect((failure as Error).message).toBe(`could not archive Boat workspace (${status})`);
     expect(createDownloadUrl).not.toHaveBeenCalled();
   });
@@ -3034,7 +3051,7 @@ describe("BoatSandboxProvider", () => {
           "bot-a",
           undefined,
           0,
-          "DISPLAY=:20 RAKAZO_CDP_PORT=9241 HOME='/home/user/rakazo-home' RAKAZO_BROWSER_ARGS_STDIN=1 /usr/local/bin/rakazo-page-browser act",
+          "DISPLAY=:20 RAKAZO_CDP_PORT=9241 HOME='/home/user/rakazo-home' RAKAZO_BROWSER_ARGS_STDIN=1 RAKAZO_BROWSER_VM_MEMORY=1 /usr/local/bin/rakazo-page-browser act",
         ),
         input: `${JSON.stringify({ command: "act", actions: [fill] })}\n`,
       },
