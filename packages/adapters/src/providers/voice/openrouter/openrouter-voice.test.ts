@@ -35,9 +35,9 @@ const MODELS = {
       supported_voices: ["en_paul"],
     },
     {
-      id: "openai/gpt-4o-mini-tts-2025-12-15",
-      name: "OpenAI: GPT-4o Mini TTS",
-      supported_voices: ["alloy", "nova", 7],
+      id: "openai/gpt-realtime-2.1-mini",
+      name: "OpenAI: Realtime 2.1 Mini",
+      supported_voices: ["alloy", "echo", 7],
     },
     { id: "fish/s2", supported_voices: [] },
     { name: "No id" },
@@ -51,7 +51,7 @@ describe("OpenRouterVoiceProvider", () => {
     expect(models).toEqual([
       { id: "fish/s2", label: "fish/s2" },
       { id: "mistralai/voxtral-mini-tts-2603", label: "Mistral: Voxtral" },
-      { id: "openai/gpt-4o-mini-tts-2025-12-15", label: "OpenAI: GPT-4o Mini TTS" },
+      { id: "openai/gpt-realtime-2.1-mini", label: "OpenAI: Realtime 2.1 Mini" },
     ]);
     const [url, init] = fetch.mock.calls[0]!;
     expect(String(url)).toBe("https://openrouter.ai/api/v1/models?output_modalities=speech");
@@ -62,10 +62,10 @@ describe("OpenRouterVoiceProvider", () => {
     stubFetch(() => Response.json(MODELS));
     const provider = new OpenRouterVoiceProvider();
     expect(
-      await provider.listVoices("key", context, { model: "openai/gpt-4o-mini-tts-2025-12-15" }),
+      await provider.listVoices("key", context, { model: "openai/gpt-realtime-2.1-mini" }),
     ).toEqual([
       { id: "alloy", label: "alloy" },
-      { id: "nova", label: "nova" },
+      { id: "echo", label: "echo" },
     ]);
     expect((await provider.listVoices("key", context)).map((voice) => voice.id)).toEqual([
       "en_paul",
@@ -79,14 +79,14 @@ describe("OpenRouterVoiceProvider", () => {
       () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } }),
     );
     const clip = await new OpenRouterVoiceProvider().synthesize(
-      { text: "Hi", voiceId: "alloy", apiKey: "key", model: "openai/gpt-4o-mini-tts-2025-12-15" },
+      { text: "Hi", voiceId: "alloy", apiKey: "key", model: "openai/gpt-realtime-2.1-mini" },
       context,
     );
     expect(clip).toMatchObject({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" });
     expect(clip.usage).toBeUndefined();
     expect(String(fetch.mock.calls[0]![0])).toBe("https://openrouter.ai/api/v1/audio/speech");
     expect(body(fetch)).toEqual({
-      model: "openai/gpt-4o-mini-tts-2025-12-15",
+      model: "openai/gpt-realtime-2.1-mini",
       voice: "alloy",
       input: "Hi",
       response_format: "mp3",

@@ -466,7 +466,7 @@ describe("OpenAiCompatibleVoiceProvider", () => {
     const hosted = serializeAsOwner({
       baseUrl: "https://speech.example.test/api/v1",
       apiKey: "test-key-123",
-      ttsModel: "openai/gpt-4o-mini-tts",
+      ttsModel: "openai/gpt-realtime-2.1-mini",
     });
     const missing = vi.fn().mockResolvedValue(new Response("Not Found", { status: 404 }));
     const voices = await provider(missing).listVoices(hosted, ctx);
