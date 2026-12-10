@@ -1,7 +1,7 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 
 /** What the owner system says about the project a Space belongs to. */
-export type ProjectContextFacts = { type: string; name: string; phase?: string | undefined };
+type ProjectContextFacts = { type: string; name: string; phase?: string | undefined };
 
 const LIMITS = { brand: 40, type: 40, name: 120, phase: 40 } as const;
 

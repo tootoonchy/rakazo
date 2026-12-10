@@ -5,6 +5,7 @@ import {
   isModelRequiredSendError,
   MODEL_CREDITS_EXHAUSTED_ERROR,
   normalizeRunError,
+  runErrorOffersRetry,
 } from "@rakazo/core";
 import { translateRunError } from "@rakazo/i18n/run-error";
 import { Button } from "@rakazo/ui-web";
@@ -226,7 +227,7 @@ export function ComposerError({
           </details>
         ) : null}
       </div>
-      {!sendError && runError && !recovery && onRetryRun ? (
+      {!sendError && normalizedRunError && runErrorOffersRetry(normalizedRunError) && onRetryRun ? (
         <Button
           type="button"
           variant="outline"

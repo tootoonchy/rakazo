@@ -20,6 +20,7 @@ export type ClientKind = (typeof CLIENT_KINDS)[number];
 export type MinimumClientBuilds = Partial<Record<ClientKind, string>>;
 
 // Modified by Agental: the store links moved to store-links.ts, where the brand supplies them.
+export const CHANGELOG_URL = "https://rakazo.com/changelog/";
 
 const BUILD_ID = /^\d{14}$/;
 

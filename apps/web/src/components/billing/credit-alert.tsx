@@ -13,7 +13,7 @@ const TOAST_ID = CREDIT_ALERT_TOAST_ID;
  * What was last seen per Space: a mark of the refill it belonged to and the level reached, so a
  * level is announced once per refill, also for someone who was away while credits were added.
  */
-export const CREDIT_ALERT_KEY = "rakazo.creditAlert";
+const CREDIT_ALERT_KEY = "rakazo.creditAlert";
 
 type Seen = { refill: string; level: number };
 

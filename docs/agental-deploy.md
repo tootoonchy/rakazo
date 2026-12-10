@@ -50,6 +50,23 @@ Set on the Railway service. Values are never committed.
 
 `RAKAZO_BRAND` is left unset: unset is the white-label.
 
+### Settings since upstream 0.20 to 0.24
+
+| Name                                                                                                   | Set to                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_DEFAULT_PROVIDER`, `PI_DEFAULT_MODEL`                                                              | Both set explicitly. An OpenAI-compatible connection no longer falls back to the server's first listed model, so the deployment names its default model.                                                |
+| A voice provider connection                                                                            | Needed before calls work in the mobile app. Without one the mobile app has no calls; on-device speech is a choice each person makes.                                                                    |
+| `TELEPHONY_PROVIDER`                                                                                   | Left unset: bots do not place phone calls.                                                                                                                                                              |
+| The Linq messaging settings                                                                            | Left unset: no texting through Linq.                                                                                                                                                                    |
+| `CREDENTIAL_PROXY_PROVIDER`                                                                            | `disabled` (the default): no credential proxy, including the password-manager gateway.                                                                                                                  |
+| `REMOTE_DISK_PROVIDER`                                                                                 | `none` (the default).                                                                                                                                                                                   |
+| `HOME_STORAGE`                                                                                         | Not changed from what the service already has.                                                                                                                                                          |
+| Desktop phone access and browsing through a desktop                                                    | Per-person choices in the desktop app, off by default. Nothing is switched on for them here.                                                                                                            |
+| `RAKAZO_API_MEMORY_LIMIT`, `RAKAZO_WORKER_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | Not used: they belong to upstream's Compose files. On Railway the service's own memory limit applies to the one container that runs API, worker and web together, and Postgres is a service of its own. |
+
+The remote MCP presets that need no integration provider are left available. The existing
+integration provider setup is not changed.
+
 ## The service API
 
 Server to server, every call with `Authorization: Bearer <SERVICE_API_SECRET>`. Each call is

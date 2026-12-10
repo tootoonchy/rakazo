@@ -10,7 +10,7 @@ import { encodeStripeForm, STRIPE_API_VERSION } from "./stripe-billing.js";
  * reviewed in the dashboard. Billing finds a price by its lookup key, so the monthly keys here
  * are the ones billing asks for; a price it does not find it creates under its own product.
  */
-export interface CatalogPrice {
+interface CatalogPrice {
   interval: "month" | "year";
   amountCents: number;
   lookupKey: string;
@@ -86,12 +86,12 @@ export function catalogMatchesBilling(): boolean {
   return (MODEL_CREDIT_AMOUNTS as readonly number[]).includes(OPERATOR_MONTHLY_CENTS);
 }
 
-export type PlanChange =
+type PlanChange =
   | { action: "create_product" | "update_product"; productId: string; name: string }
   | ({ action: "create_price" | "keep_price"; productId: string } & CatalogPrice)
   | { action: "archive_price"; productId: string; priceId: string };
 
-export interface SyncPlanCatalogOptions {
+interface SyncPlanCatalogOptions {
   secretKey: string;
   catalog: CatalogPlan[];
   /** False only plans: it reads and writes nothing it would change. */
@@ -115,7 +115,7 @@ const priceSchema = z.object({
 const priceListSchema = z.object({ data: z.array(priceSchema), has_more: z.boolean() });
 
 /** Only a test-mode key may run this: live products and prices are made by a person, on purpose. */
-export function isTestModeKey(secretKey: string): boolean {
+function isTestModeKey(secretKey: string): boolean {
   return /^(sk|rk)_test_/.test(secretKey);
 }
 

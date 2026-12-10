@@ -103,7 +103,7 @@ async function holdStretch(
   }
 }
 
-export type ComputerRunCharge = "charged" | "nothing" | "refused" | "unpaid";
+type ComputerRunCharge = "charged" | "nothing" | "refused" | "unpaid";
 
 /**
  * Takes one run's time since it was last charged from its organization's credits.

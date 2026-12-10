@@ -3,7 +3,7 @@
 export const PROJECT_TYPES = ["startup", "store", "academy"] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number];
 
-export type StarterBot = { key: "operator" | "leads" | "content"; name: string; about: string };
+type StarterBot = { key: "operator" | "leads" | "content"; name: string; about: string };
 
 /** The three bots every provisioned Space starts with. */
 export const STARTER_BOTS: readonly StarterBot[] = [

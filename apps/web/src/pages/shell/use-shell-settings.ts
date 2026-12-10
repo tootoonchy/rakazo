@@ -8,6 +8,7 @@ import type { SettingsSection, ShellOverlay } from "./shell-overlay-url";
 
 /** Opening settings, the space they edit, and routing an import's setup checklist to its fix. */
 export function useShellSettings({
+  approvalOverrides,
   overlay,
   setOverlay,
   searchParams,
@@ -17,6 +18,8 @@ export function useShellSettings({
   initialBotsLoaded,
   refreshActiveThread,
 }: {
+  /** The settings the shown space keeps its own copy of. */
+  approvalOverrides: () => Promise<string[]>;
   overlay: ShellOverlay;
   setOverlay: (overlay: ShellOverlay) => void;
   searchParams: URLSearchParams;
@@ -43,6 +46,16 @@ export function useShellSettings({
   // space's settings open in place without switching the app or reloading.
   function openSpaceSettings(spaceId: string) {
     openSettings("space", spaceId);
+  }
+  // An approval card's answers save to the space's own approvals when it keeps its own.
+  function openApprovalSettings() {
+    void approvalOverrides()
+      .catch((): string[] => [])
+      .then((overrides) =>
+        currentSpaceId && overrides.includes("confirmations")
+          ? openSpaceSettings(currentSpaceId)
+          : openSettings("confirmations"),
+      );
   }
   // The app menu owns Cmd+, because macOS takes it before the page sees a keydown.
   const openSettingsRef = useRef(openSettings);
@@ -86,6 +99,7 @@ export function useShellSettings({
     settingsSpace,
     openSettings,
     openSpaceSettings,
+    openApprovalSettings,
     openImportSetup,
     openAgentImport,
   };
