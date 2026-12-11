@@ -32,6 +32,7 @@ import { routineRowData } from "../routines/routines.js";
 import { projectToolsToken } from "./project-hub.js";
 import { spaceActivity, spaceRoutines } from "./service-dashboard.js";
 import { ServiceError } from "./service-error.js";
+import { spaceGrowth } from "./service-growth.js";
 import type { RoutineActions } from "./service-routines.js";
 import {
   changeRoutine,
@@ -66,6 +67,7 @@ import {
  *   POST /api/v1/service/routines       turn a routine on or off, or set the CEO's check-in hours
  *   POST /api/v1/service/routines/wake  run a routine now
  *   GET  /api/v1/service/activity       each bot working, waiting on the owner or idle; recent runs
+ *   GET  /api/v1/service/growth         posts on X and the bots' mail: waiting, sent, replies
  */
 export const SERVICE_API_PATH = "/api/v1/service";
 const MAX_BODY_BYTES = 256 * 1024;
@@ -661,5 +663,9 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
   app.get(
     `${SERVICE_API_PATH}/activity`,
     handle(z.object({ space_id: line(64) }), (input) => spaceActivity(deps.prisma, input.space_id)),
+  );
+  app.get(
+    `${SERVICE_API_PATH}/growth`,
+    handle(z.object({ space_id: line(64) }), (input) => spaceGrowth(deps.prisma, input.space_id)),
   );
 }
