@@ -7,7 +7,20 @@ import { starterSpawnKey } from "./service-starters.js";
 const DAY_MS = 86_400_000;
 const RECENT = 5;
 
-type PostEffect = { kind: string; status: string; batchActions: unknown; updatedAt: Date };
+const PAGE = 500;
+
+type PostEffect = {
+  id: string;
+  kind: string;
+  status: string;
+  batchActions: unknown;
+  result: unknown;
+  updatedAt: Date;
+};
+
+/** A connector call that failed, even in part, finishes with `{ error }` as its result. */
+const failed = (result: unknown) =>
+  result === null || typeof result !== "object" || "error" in result;
 
 /** The networks an effect posts to, once per post: each named action in a batch, or the call. */
 function networksIn(effect: Pick<PostEffect, "kind" | "batchActions">): string[] {
@@ -33,7 +46,11 @@ function postCounts(effects: readonly PostEffect[], weekAgo: Date) {
     for (const network of networksIn(effect)) {
       const counts = networks.get(network)!;
       if (effect.status === "pending") counts.waiting += 1;
-      else if (effect.status === "completed" && effect.updatedAt >= weekAgo) {
+      else if (
+        effect.status === "completed" &&
+        effect.updatedAt >= weekAgo &&
+        !failed(effect.result)
+      ) {
         counts.published_this_week += 1;
       }
     }
@@ -44,21 +61,38 @@ function postCounts(effects: readonly PostEffect[], weekAgo: Date) {
 async function postStatus(prisma: PrismaClient, spaceId: string, now: Date) {
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
   const actions = POST_ACTIONS.map((entry) => entry.action);
+  const where = {
+    spaceId,
+    OR: actions.flatMap((action) => [
+      { kind: { endsWith: action } },
+      { batchActions: { array_contains: [action] } },
+    ]),
+    AND: [{ OR: [{ status: "pending" }, { status: "completed", updatedAt: { gte: weekAgo } }] }],
+  };
+  // Every matching effect counts, so read them a page at a time.
+  const readEffects = async () => {
+    const effects: PostEffect[] = [];
+    for (;;) {
+      const page = await prisma.externalEffect.findMany({
+        where,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          kind: true,
+          status: true,
+          batchActions: true,
+          result: true,
+          updatedAt: true,
+        },
+        take: PAGE,
+        ...(effects.length ? { cursor: { id: effects.at(-1)!.id }, skip: 1 } : {}),
+      });
+      effects.push(...page);
+      if (page.length < PAGE) return effects;
+    }
+  };
   const [effects, next] = await Promise.all([
-    prisma.externalEffect.findMany({
-      where: {
-        spaceId,
-        OR: actions.flatMap((action) => [
-          { kind: { endsWith: action } },
-          { batchActions: { array_contains: [action] } },
-        ]),
-        AND: [
-          { OR: [{ status: "pending" }, { status: "completed", updatedAt: { gte: weekAgo } }] },
-        ],
-      },
-      select: { kind: true, status: true, batchActions: true, updatedAt: true },
-      take: 500,
-    }),
+    readEffects(),
     // The content bot writes the posts; its next run is when the next ones are drafted.
     prisma.routine.findFirst({
       where: {
@@ -88,12 +122,20 @@ async function mailStatus(prisma: PrismaClient, spaceId: string, now: Date) {
   });
   if (!address) return null;
   const since = new Date(now.getTime() - 14 * DAY_MS);
-  const [sent, unread, inbox] = await Promise.all([
+  const sentWhere = { spaceId, sent: true, receivedAt: { gte: since } };
+  const [sentCount, firstSent, recentSent, unread, inbox] = await Promise.all([
+    prisma.botEmailMessage.count({ where: sentWhere }),
+    // When each thread's first outreach in the window went out.
+    prisma.botEmailMessage.groupBy({
+      by: ["threadId"],
+      where: { ...sentWhere, threadId: { not: null } },
+      _min: { receivedAt: true },
+    }),
     prisma.botEmailMessage.findMany({
-      where: { spaceId, sent: true, receivedAt: { gte: since } },
+      where: sentWhere,
       orderBy: { receivedAt: "desc" },
       select: { subject: true, to: true, receivedAt: true, threadId: true },
-      take: 1000,
+      take: RECENT,
     }),
     prisma.botEmailMessage.count({
       where: { spaceId, sent: false, readAt: null, archivedAt: null },
@@ -105,21 +147,27 @@ async function mailStatus(prisma: PrismaClient, spaceId: string, now: Date) {
       take: RECENT,
     }),
   ]);
-  const threads = [...new Set(sent.flatMap((message) => message.threadId ?? []))];
-  const replies = threads.length
-    ? await prisma.botEmailMessage.findMany({
-        where: { spaceId, sent: false, threadId: { in: threads } },
-        distinct: ["threadId"],
-        select: { threadId: true },
+  const threads = new Map(firstSent.map((row) => [row.threadId!, row._min.receivedAt!]));
+  // A reply is mail that came in on the thread after the bots' outreach, not mail they answered.
+  const lastIn = threads.size
+    ? await prisma.botEmailMessage.groupBy({
+        by: ["threadId"],
+        where: { spaceId, sent: false, threadId: { in: [...threads.keys()] } },
+        _max: { receivedAt: true },
       })
     : [];
-  const replied = new Set(replies.map((reply) => reply.threadId));
+  const replied = new Set(
+    lastIn.flatMap((row) => {
+      const out = threads.get(row.threadId!);
+      return out && row._max.receivedAt && row._max.receivedAt > out ? [row.threadId!] : [];
+    }),
+  );
   return {
     outreach: {
-      sent: sent.length,
-      threads: threads.length,
+      sent: sentCount,
+      threads: threads.size,
       replied: replied.size,
-      recent: sent.slice(0, RECENT).map((message) => ({
+      recent: recentSent.map((message) => ({
         subject: message.subject,
         recipients: message.to.length,
         sent_at: message.receivedAt.toISOString(),
