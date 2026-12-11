@@ -1,5 +1,5 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import { POST_ACTIONS } from "@rakazo/adapters";
+import { POST_ACTIONS, postNetworks } from "@rakazo/adapters";
 import type { PrismaClient } from "@rakazo/db";
 import { requireSpace } from "./service-dashboard.js";
 import { starterSpawnKey } from "./service-starters.js";
@@ -13,7 +13,7 @@ type PostEffect = {
   id: string;
   kind: string;
   status: string;
-  batchActions: unknown;
+  request: unknown;
   result: unknown;
   updatedAt: Date;
 };
@@ -21,17 +21,6 @@ type PostEffect = {
 /** A connector call that failed, even in part, finishes with `{ error }` as its result. */
 const failed = (result: unknown) =>
   result === null || typeof result !== "object" || "error" in result;
-
-/** The networks an effect posts to, once per post: each named action in a batch, or the call. */
-function networksIn(effect: Pick<PostEffect, "kind" | "batchActions">): string[] {
-  const actions = Array.isArray(effect.batchActions) ? effect.batchActions : [effect.kind];
-  return actions.flatMap((action) => {
-    const post = POST_ACTIONS.find(
-      (entry) => typeof action === "string" && action.endsWith(entry.action),
-    );
-    return post ? [post.network] : [];
-  });
-}
 
 /** Per network: posts waiting for the owner's approval, and those published since `weekAgo`. */
 function postCounts(effects: readonly PostEffect[], weekAgo: Date) {
@@ -43,7 +32,7 @@ function postCounts(effects: readonly PostEffect[], weekAgo: Date) {
     networks.set(network, { network, waiting: 0, published_this_week: 0 });
   }
   for (const effect of effects) {
-    for (const network of networksIn(effect)) {
+    for (const network of postNetworks(effect.kind, effect.request)) {
       const counts = networks.get(network)!;
       if (effect.status === "pending") counts.waiting += 1;
       else if (
@@ -80,7 +69,7 @@ async function postStatus(prisma: PrismaClient, spaceId: string, now: Date) {
           id: true,
           kind: true,
           status: true,
-          batchActions: true,
+          request: true,
           result: true,
           updatedAt: true,
         },
