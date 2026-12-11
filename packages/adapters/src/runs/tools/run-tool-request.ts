@@ -1,6 +1,6 @@
 import type { ConnectorCall, ConnectorTool } from "@rakazo/adapter-kit";
 import { BOT_INSTRUCTIONS_MAX_LENGTH, BotSecretAuth, OneTimeCodeTarget } from "@rakazo/contracts";
-import { approvalCardExpires, redactSecrets } from "@rakazo/core";
+import { approvalCardExpires, redactSecrets, textEditsGiven } from "@rakazo/core";
 import { runLoginKind } from "@rakazo/db";
 import type { FleetCardSummary } from "../../approvals/approval-ask.js";
 import type { TerminatingToolResult } from "../../approvals/approval-effect.js";
@@ -54,17 +54,14 @@ import {
   vaultCardUseOf,
   vaultLoginUseOf,
 } from "../../secrets/vault/vault-card-use.js";
-import {
-  isFleetApprovalTool,
-  modelLabel,
-  prepareFleetRequest,
-  resolveBot,
-} from "../../tools/fleet-tools.js";
+import { attachFileWithScreenshot } from "../../tools/builtin-computer.tool-definition.js";
+import { isFleetApprovalTool, prepareFleetRequest, resolveBot } from "../../tools/fleet-tools.js";
 import { assertConnectorToolArgs, CATALOG_EXECUTE } from "../../tools/lazy-tool-catalog.js";
 import { SCHEDULE_TOOL_NAMES } from "../../tools/schedule-tools.js";
 import { SKILL_TOOL_NAMES } from "../../tools/skill-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
 import {
+  isRunTainted,
   markReadOutsideContent,
   neverAsks,
   OWN_INSTRUCTIONS_BASELINE_UNKNOWN_ERROR,
@@ -77,7 +74,13 @@ import {
 import { fleetPrepareDeps } from "../turn/run-model.js";
 import { refusal } from "../turn/tool-refusal.js";
 import { BUILTIN_AGENT_TOOL_NAMES, FLEET_WRITE_TOOL_NAMES_SET } from "./run-tool-selection.js";
+import {
+  prepareApprovalRuleSuggestion,
+  SUGGEST_APPROVAL_RULE,
+} from "./run-tools-approval-rules.js";
+import { currentModelNames } from "./run-tools-fleet.js";
 import { holdSharedPageSave } from "./run-tools-pages.js";
+import { preparePlaceCall } from "./run-tools-phone-calls.js";
 import { scheduleCreateRefusal, scheduleUpdatePreview } from "./run-tools-tasks.js";
 import { USER_COMPUTER_TOOLS } from "./run-tools-user-computer.js";
 
@@ -448,6 +451,22 @@ export async function prepareToolRequest(
   // A bot that archived itself only finishes its reply; retrying its own archive still reconciles.
   if ((ctx.state.selfArchived || bot.archivedAt) && !archivesItself(bot, name, args))
     return refusal("bot_archived", "You are archived, so no more tools can run. Send your reply.");
+  if (name === "attach_file" && args.screenshot === true) {
+    if (!ctx.tools.builtins.includes(attachFileWithScreenshot)) {
+      return refusal(
+        "screenshot_unavailable",
+        "Screenshot attachments are unavailable in this run.",
+      );
+    }
+    if (args.path != null && args.path !== "") {
+      return refusal("screenshot_with_path", "Choose either a workspace path or a screenshot.");
+    }
+    // An outside request for the live screen needs review even if regular attachments are allowed.
+    if (!ctx.source.ownerStartedRun || (await isRunTainted(ctx))) {
+      request.heldForApproval = true;
+      request.ignoresAllowRules = true;
+    }
+  }
   if (
     (SCHEDULE_TOOL_NAMES.has(name) || SKILL_TOOL_NAMES.has(name) || name === "remove_mcp_server") &&
     (ctx.source.messagingChannelRun ||
@@ -509,6 +528,11 @@ export async function prepareToolRequest(
     args = rest;
   }
   const managedRoutines = reachesManagedRoutines(name, args);
+  if (
+    ctx.privateMemberUserId &&
+    (managedRoutines || (name === "update_bot" && argumentGiven(args.bot_id)))
+  )
+    return refusal("private_chat_other_bot", "A private chat reaches only this bot.");
   const fleetWrite =
     FLEET_WRITE_TOOL_NAMES_SET.has(name) ||
     name === "archive_bot" ||
@@ -552,6 +576,13 @@ export async function prepareToolRequest(
     if (managedRoutines && nextApprovedTool !== name) {
       const target = await resolveBot(deps.prisma, ctx.fleetRun, args);
       if ("error" in target) return refusal("bot_management_request_invalid", target.error);
+      // Whether an edit's text is found would tell a run nobody is watching what another bot's
+      // prompt holds, before any card.
+      if (target.id !== bot.id && unattended && textEditsGiven(args.promptEdits))
+        return refusal(
+          "bot_management_request_invalid",
+          "promptEdits needs a run the owner started. Send the whole prompt instead.",
+        );
       const { bot_id: _id, bot_name: _name, ...rest } = args;
       args = target.id === bot.id ? rest : { ...rest, bot_id: target.id, bot_name: target.name };
     }
@@ -587,7 +618,19 @@ export async function prepareToolRequest(
       }
     }
   }
+  if (name === "place_call" && nextApprovedTool !== name) {
+    const prepared = await preparePlaceCall(ctx, args);
+    if ("error" in prepared) return prepared;
+    ({ args, summary: request.fleetSummary } = prepared);
+  }
   if (name === "update_preferences") request.settingsChange = true;
+  // The card shows the rule as it would be saved; an approved replay writes exactly that.
+  if (name === SUGGEST_APPROVAL_RULE && nextApprovedTool !== name) {
+    const prepared = await prepareApprovalRuleSuggestion(ctx, args);
+    if ("error" in prepared) return refusal("approval_rule_suggestion_refused", prepared.error);
+    args = prepared.args;
+    request.fleetSummary = prepared.summary;
+  }
   if (name === "save_page") {
     const refused = await holdSharedPageSave(ctx, request);
     if (refused) return refused;
@@ -740,9 +783,11 @@ export async function prepareToolRequest(
   request.args = args;
   if (
     name === "respond_agent_connection" ||
+    name === SUGGEST_APPROVAL_RULE ||
     name === "update_bot" ||
     name === "schedule_create" ||
     name === "schedule_update" ||
+    name === "place_call" ||
     isFleetApprovalTool(name)
   )
     request.effectRequest = args;
@@ -808,29 +853,6 @@ const OWN_FIELDS = new Set([
   "notify_on_finish",
   "bot_id",
 ]);
-
-/**
- * Every way an own update_bot call can name the model this bot runs on now: its id,
- * provider/id, and the label update_bot's read shows. A bot without its own model runs on the
- * space default, read fresh rather than from this run, which may record an earlier attempt.
- */
-async function currentModelNames(
-  ctx: RunContext,
-  bot: { modelProvider: string | null; modelId: string | null },
-): Promise<string[]> {
-  const pinned = Boolean(bot.modelProvider && bot.modelId);
-  const { provider, model } = pinned
-    ? { provider: bot.modelProvider, model: bot.modelId }
-    : await (await fleetPrepareDeps(ctx.deps, ctx.run)).modelChange.defaultModel();
-  if (!provider || !model) return pinned ? [] : ["default"];
-  const label = modelLabel(provider, model);
-  return [
-    model,
-    `${provider}/${model}`,
-    label,
-    ...(pinned ? [] : ["default", `${label} (default)`]),
-  ];
-}
 
 /**
  * `update_bot` on this bot itself. Under Never ask instructions are written at once; otherwise

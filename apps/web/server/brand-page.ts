@@ -56,6 +56,6 @@ function withoutUpstreamPreview(html: string, brand: Brand): string {
 }
 
 /** An icon's address: the brand's own copy when it ships one, else upstream's at the root. */
-export function brandIcon(file: string, brand: Brand = BRAND): string {
+function brandIcon(file: string, brand: Brand = BRAND): string {
   return `${brand.iconPath}/${file}`;
 }

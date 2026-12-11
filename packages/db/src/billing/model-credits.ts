@@ -6,8 +6,17 @@ import type { PrismaClient } from "../database/client.js";
 import { isUniqueViolation } from "../database/prisma-errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { FREE_BYOK_ACCOUNT_SELECT } from "./billing.js";
-import { chargedMicros, creditsGrantedCents, dailyCreditCapMicros } from "./cost-markup.js";
-import { enforceDailyCreditCap, enforceModelCreditCap } from "./model-credit-cap.js";
+import {
+  chargedMicros,
+  creditsGrantedCents,
+  dailyCreditCapMicros,
+  monthlyPlatformFeeCents,
+} from "./cost-markup.js";
+import {
+  creditsUsedSinceAdded,
+  enforceDailyCreditCap,
+  enforceModelCreditCap,
+} from "./model-credit-cap.js";
 import {
   allocateCreditLots,
   allocatedMicros,
@@ -68,6 +77,44 @@ export async function unexpiredCreditAccount(
   const unsynced = (lots._sum.availableMicros ?? 0n) - funded;
   const expiring = (lapsed._sum.availableMicros ?? 0n) - (unsynced > 0n ? unsynced : 0n);
   return { ...account, balanceMicros: account.balanceMicros - (expiring > 0n ? expiring : 0n) };
+}
+
+/** Modified by Agental: the white-label's fields on an organization's billing status. */
+export async function whiteLabelCreditStatus(prisma: PrismaClient, organizationId: string) {
+  const used = await creditsUsedSinceAdded(prisma, organizationId);
+  return {
+    creditsUsedUsd: Number(used.usedMicros) / MICROS_PER_DOLLAR,
+    creditsAddedAt: used.addedAt?.toISOString() ?? null,
+    monthlyPlatformFeeCents: monthlyPlatformFeeCents(),
+  };
+}
+
+/**
+ * How much of the current monthly allowance is spent, and what is left of top-ups, from one read
+ * of the grants; null when no monthly allowance is live. The current period's grants are the ones
+ * lapsing last: an earlier period's that a resubscription left behind is spent first and stays out.
+ */
+export async function monthlyCreditUsage(
+  prisma: PrismaClient,
+  organizationId: string,
+  now = new Date(),
+): Promise<{ usedPercent: number; resetsAt: Date; extraMicros: bigint } | null> {
+  const lots = await prisma.modelCreditLot.findMany({
+    where: { organizationId, OR: [{ expiresAt: { gt: now } }, { expiresAt: null }] },
+    select: { amountMicros: true, availableMicros: true, expiresAt: true },
+  });
+  const left = (picked: typeof lots) =>
+    picked.reduce((sum, lot) => sum + (lot.availableMicros > 0n ? lot.availableMicros : 0n), 0n);
+  const resetsAt = Math.max(0, ...lots.map((lot) => lot.expiresAt?.getTime() ?? 0));
+  const current = lots.filter((lot) => lot.expiresAt?.getTime() === resetsAt);
+  const granted = current.reduce((sum, lot) => sum + lot.amountMicros, 0n);
+  if (granted <= 0n) return null;
+  const used = 100 - Number((left(current) * 10_000n) / granted) / 100;
+  return {
+    usedPercent: Math.min(100, Math.max(0, used)),
+    resetsAt: new Date(resetsAt),
+    extraMicros: left(lots.filter((lot) => lot.expiresAt === null)),
+  };
 }
 
 /**

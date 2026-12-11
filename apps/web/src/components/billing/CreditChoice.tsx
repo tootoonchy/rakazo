@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus, ByokInterval, ByokTier } from "@rakazo/contracts";
 import {
+  billingPortalOffered,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
   ModelCreditAmountSchema,
   SELF_HOST_URL,
@@ -8,7 +9,15 @@ import {
 import { BRAND } from "@rakazo/contracts/brand";
 import { formatBillingAmount, formatMonthlyPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
-import { Button, Card, CardContent, CardFooter, CardHeader } from "@rakazo/ui-web";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  SectionHeading,
+  toast,
+} from "@rakazo/ui-web";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -46,7 +55,9 @@ function PlanCard({
   return (
     <Card className={highlighted ? "ring-2 ring-primary" : undefined}>
       <CardHeader className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-heading3 font-medium">{title}</h2>
+        <SectionHeading as="h2" variant="heading">
+          {title}
+        </SectionHeading>
         {titleAction}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
@@ -117,12 +128,10 @@ export function CreditChoice({
   const annualCents = offer ? offer.annualPriceCents : status.byokAnnualPriceCents;
   // A tier offered monthly only bills monthly whatever was picked before.
   const interval = annualCents ? chosenInterval : "month";
-  const credit = formatBillingAmount(amount, "usd", i18n.locale);
   const fee = status.monthlyPlatformFeeCents ?? 0;
   const creditsIncluded = formatBillingAmount(Math.max(0, amount - fee), "usd", i18n.locale);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { logOut, signingOut } = useSignOut("/sign-in", setError);
+  const { logOut, signingOut } = useSignOut("/sign-in", toast.error);
   // A choice that answers after the plans were closed must not leave the app.
   const closed = useRef(false);
   useEffect(() => {
@@ -150,7 +159,6 @@ export function CreditChoice({
   }, []);
   async function choose(ownKey: boolean) {
     setPending(true);
-    setError(null);
     const terms = { interval, ...(offer ? { tier } : {}) };
     try {
       if (ownKey && status.byokFreeUntil) {
@@ -166,9 +174,19 @@ export function CreditChoice({
         go(url);
       }
     } catch {
-      setError(t`Could not open billing`);
+      toast.error(t`Could not open billing`);
     } finally {
       // Desktop opens the URL in the system browser and this page stays, so re-enable.
+      setPending(false);
+    }
+  }
+  async function openPortal() {
+    setPending(true);
+    try {
+      go((await client.billing.portal()).url);
+    } catch {
+      toast.error(t`Could not open billing`);
+    } finally {
       setPending(false);
     }
   }
@@ -269,7 +287,7 @@ export function CreditChoice({
           }
         />
         <PlanCard
-          title={<Trans>Credits</Trans>}
+          title={<Trans>AI included</Trans>}
           price={
             <CreditAmountSelect
               monthly
@@ -278,21 +296,19 @@ export function CreditChoice({
             />
           }
           detail={
-            // Modified by Agental: a deployment's monthly fee is not credits, and a markup is not cost.
+            // Modified by Agental: a deployment's monthly fee is not credits.
             fee ? (
               <Trans>Includes {creditsIncluded} of model credits.</Trans>
             ) : (
-              <Trans>All {credit} goes to model usage.</Trans>
+              <Trans>No API key needed. AI usage included.</Trans>
             )
           }
-          features={
-            status.creditsAtCost === false ? features : [...features, t`Models at provider cost`]
-          }
+          features={features}
           action={
             <Button
               className="w-full"
               disabled={pending || !status.canManage || !status.creditPurchasesEnabled}
-              aria-label={t`Subscribe to credits`}
+              aria-label={t`Subscribe to AI included`}
               onClick={() => void choose(false)}
             >
               <Trans>Subscribe</Trans>
@@ -300,10 +316,15 @@ export function CreditChoice({
           }
         />
       </div>
-      {error ? (
-        <p role="alert" className="text-body text-destructive">
-          {error}
-        </p>
+      {billingPortalOffered(status) ? (
+        <Button
+          className="self-center"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => void openPortal()}
+        >
+          <Trans>Manage billing</Trans>
+        </Button>
       ) : null}
     </div>
   );

@@ -13,21 +13,12 @@ import {
 import { BRAND } from "@rakazo/contracts/brand";
 import { canDeleteOrganization } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
-import { formatBillingAmount } from "@rakazo/i18n/billing";
+import { formatBillingAmount, planUsageLabel } from "@rakazo/i18n/billing";
 import { botColors, botEyeColor, typeScale } from "@rakazo/ui-tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  BackHandler,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../components/bots/bot-avatar";
 import { useOrganizationMenuAction } from "../components/inbox/organization-menu";
@@ -36,6 +27,8 @@ import { NativeActionButton } from "../components/native/native-action-button";
 import { NativeSegmentedControl } from "../components/native/native-segmented-control";
 import { NativeSymbol } from "../components/native/native-symbol";
 import { useAccountDeletion } from "../components/settings/account-deletion";
+import { LoadFailure } from "../components/ui/load-failure";
+import { LoadingIndicator } from "../components/ui/loading-indicator";
 import { errorText } from "../lib/api/user-error";
 import { translucentColor } from "../lib/appearance/color";
 import { signOut } from "../lib/auth/api-auth";
@@ -54,6 +47,7 @@ import { endCallBeforeSessionEnd } from "../lib/calls/call-session";
 import { useDateLocale } from "../lib/i18n/i18n";
 import { FORM_COLUMN_WIDTH } from "../lib/layout/adaptive-layout";
 import { useContentBottomInset } from "../lib/layout/content-bottom-inset";
+import { useSideInsets } from "../lib/layout/side-insets";
 import { useMobileTokens } from "../lib/native/native";
 import { openExternalUrl } from "../lib/platform/open-url";
 import { formRead, queryClient, rpcQuery, useSave } from "../lib/query/query";
@@ -84,6 +78,7 @@ const CREW = [
  * (`?dismissible=1`) to pick a plan without leaving what was open.
  */
 export default function Paywall() {
+  const sideInsets = useSideInsets();
   const { t } = useLingui();
   const dateLocale = useDateLocale();
   const tokens = useMobileTokens();
@@ -269,18 +264,18 @@ export default function Paywall() {
 
   if (!status) {
     return (
-      <View style={[styles.screen, { backgroundColor: tokens.background }]}>
+      <View style={[styles.screen, { backgroundColor: tokens.background }, sideInsets]}>
         {topBar}
         <View style={[styles.screen, styles.center]}>
           {loadFailed ? (
-            <View style={styles.failed}>
-              <Text style={[styles.lead, { color: tokens.mutedForeground }]}>
-                {t`Could not load billing`}
-              </Text>
-              <NativeActionButton label={t`Try again`} prominence="secondary" onPress={load} />
-            </View>
+            <LoadFailure
+              message={t`Could not load billing`}
+              actionLabel={t`Try again`}
+              centered
+              onRetry={load}
+            />
           ) : (
-            <ActivityIndicator color={tokens.mutedForeground} accessibilityLabel={t`Loading…`} />
+            <LoadingIndicator accessibilityLabel={t`Loading…`} />
           )}
         </View>
       </View>
@@ -301,6 +296,7 @@ export default function Paywall() {
             backgroundColor: tokens.background,
             paddingBottom: contentBottomInset + 16,
           },
+          sideInsets,
         ]}
       >
         <View style={styles.done}>
@@ -339,6 +335,7 @@ export default function Paywall() {
         style={[
           styles.screen,
           { backgroundColor: tokens.background, paddingBottom: contentBottomInset + 16 },
+          sideInsets,
         ]}
       >
         {topBar}
@@ -413,7 +410,7 @@ export default function Paywall() {
           : null;
 
   return (
-    <View style={[styles.screen, { backgroundColor: tokens.background }]}>
+    <View style={[styles.screen, { backgroundColor: tokens.background }, sideInsets]}>
       {topBar}
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="never">
         <View style={styles.hero}>
@@ -519,17 +516,22 @@ export default function Paywall() {
             <PlanCard
               selected={plan === "credits"}
               onPress={() => setPlan("credits")}
-              title={t`Credits`}
+              title={t`AI included`}
               badge={subscribed === "credits" ? t`Current plan` : undefined}
               price={{
                 label: t`${ph({ price: creditPrice })} / month`,
                 control: (
                   <MenuView
-                    actions={MODEL_CREDIT_AMOUNTS.map((value) => ({
-                      id: String(value),
-                      title: t`${ph({ price: usd(value) })} / month`,
-                      state: amount === value ? ("on" as const) : ("off" as const),
-                    }))}
+                    actions={MODEL_CREDIT_AMOUNTS.map((value) => {
+                      const usage = planUsageLabel(value, dateLocale);
+                      return {
+                        id: String(value),
+                        title: usage
+                          ? t`${ph({ price: usd(value) })} / month, ${ph({ usage })}`
+                          : t`${ph({ price: usd(value) })} / month`,
+                        state: amount === value ? ("on" as const) : ("off" as const),
+                      };
+                    })}
                     onPressAction={({ nativeEvent }) => {
                       setAmount(ModelCreditAmountSchema.parse(Number(nativeEvent.event)));
                       setPlan("credits");
@@ -557,7 +559,7 @@ export default function Paywall() {
               detail={
                 fee
                   ? t`Includes ${ph({ credits: creditsIncluded })} of model credits.`
-                  : t`All ${ph({ price: creditPrice })} goes to model usage.`
+                  : t`No API key needed. AI usage included.`
               }
             />
           )}

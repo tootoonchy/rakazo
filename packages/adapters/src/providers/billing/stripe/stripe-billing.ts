@@ -23,12 +23,13 @@ import {
   BYOK_TIERS,
   ByokTierSchema,
   HeldCreditAmountSchema,
-  ModelCreditAmountSchema,
+  ModelCreditRequestAmountSchema,
 } from "@rakazo/contracts";
 import { readBoundedJsonResponse } from "@rakazo/core";
 import { z } from "zod";
 import { stripeInvoiceRefund } from "./stripe-invoice-refund.js";
 
+// Modified by Agental: also read by the white-label plan catalog.
 export const STRIPE_API_VERSION = "2026-09-30.endive";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 const MAX_RETRIES = 2;
@@ -226,7 +227,7 @@ export class StripeBillingProvider implements BillingProvider {
   }
 
   async createCreditCheckout(input: BillingCreditCheckoutRequest) {
-    if (!ModelCreditAmountSchema.safeParse(input.amountCents).success)
+    if (!ModelCreditRequestAmountSchema.safeParse(input.amountCents).success)
       throw new Error("Invalid credit amount");
     if (input.monthly) {
       await this.expireOpenCheckouts(input.customerId);
@@ -278,7 +279,7 @@ export class StripeBillingProvider implements BillingProvider {
   }
 
   async setMonthlyCredits(customerId: string, amountCents: number) {
-    if (!ModelCreditAmountSchema.safeParse(amountCents).success)
+    if (!ModelCreditRequestAmountSchema.safeParse(amountCents).success)
       throw new Error("Invalid credit amount");
     const subscription = (await this.listSubscriptions(customerId)).find(
       (s) =>
@@ -386,7 +387,7 @@ export class StripeBillingProvider implements BillingProvider {
       // An empty date clears a cancellation that was scheduled as a date.
       ...(resume &&
         (subscription.cancel_at_period_end ? { cancel_at_period_end: false } : { cancel_at: "" })),
-    });
+    }).catch(rethrowUncharged);
     return true;
   }
 
@@ -767,7 +768,7 @@ export class StripeBillingProvider implements BillingProvider {
     return paidAt ? { ...snapshot, paidAt } : snapshot;
   }
 
-  private async firstPaymentAt(subscriptionId: string) {
+  async firstPaymentAt(subscriptionId: string) {
     const invoices = await this.listPages(
       `/v1/invoices?subscription=${encodeURIComponent(subscriptionId)}&status=paid`,
       z.object({

@@ -8,12 +8,12 @@ import { readJsonColumn } from "../database/json-column.js";
  * Kept on the project's organization, in the JSON text the auth library stores there, under one
  * key of its own. Bots are told these facts on every turn (see the project context prompt).
  */
-export const ProjectContextSchema = z.object({
+const ProjectContextSchema = z.object({
   type: z.string().min(1).max(40),
   name: z.string().min(1).max(120),
   phase: z.string().min(1).max(40).optional(),
 });
-export type ProjectContext = z.infer<typeof ProjectContextSchema>;
+type ProjectContext = z.infer<typeof ProjectContextSchema>;
 
 const MetadataSchema = z.looseObject({ project: ProjectContextSchema.optional() });
 

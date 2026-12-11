@@ -48,8 +48,6 @@ const PROTECTED_BROWSER_HOST =
 const WHITE_LABEL =
   "a white-label setting, set on the Railway service; Compose stays as upstream has it";
 const NOT_PASSED: Record<string, string> = {
-  USER_DEVICE_FORWARD_ORIGIN:
-    "set per socket-owning API instance, since a shared Compose service can have multiple replicas",
   COMPUTER_USAGE_BILLING: WHITE_LABEL,
   COST_MARKUP: WHITE_LABEL,
   DAILY_CREDIT_CAP_CENTS: WHITE_LABEL,
@@ -234,7 +232,7 @@ function piEnvKeys(): string[] {
   return names.map((match) => match[1] ?? "");
 }
 
-function expectedKeys(service: "api" | "worker"): string[] {
+function expectedKeys(service: "api" | "worker", production = false): string[] {
   const keys = new Set([
     ...scanEnvReads(SOURCES[service]),
     ...piEnvKeys(),
@@ -243,6 +241,7 @@ function expectedKeys(service: "api" | "worker"): string[] {
   ]);
   for (const key of Object.keys(NOT_PASSED)) keys.delete(key);
   for (const key of DENIED[service]) keys.delete(key);
+  if (!production) keys.delete("USER_DEVICE_FORWARD_ORIGIN");
   return [...keys].sort();
 }
 
@@ -296,7 +295,8 @@ describe("api and worker environment allowlists", () => {
       for (const service of ["api", "worker"] as const) {
         for (const file of files) expect(loadServices(file)[service]?.env_file).toBeUndefined();
         const keys = Object.keys(stackEnvironment(files, service)).sort();
-        expect({ service, keys }).toEqual({ service, keys: expectedKeys(service) });
+        const expected = expectedKeys(service, files.includes("docker-compose.prod.yml"));
+        expect({ service, keys }).toEqual({ service, keys: expected });
       }
     },
   );
@@ -315,7 +315,13 @@ describe("api and worker environment allowlists", () => {
       ]) {
         expect(worker).not.toHaveProperty(key);
       }
-      expect(stackEnvironment(files, "api")).not.toHaveProperty("RAKAZO_UPDATER_TOKEN");
+      expect(stackEnvironment(files, "api").RAKAZO_UPDATER_TOKEN).toBe(
+        files.includes("docker-compose.images.yml")
+          ? // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+            "${RAKAZO_UPDATER_TOKEN:-}"
+          : // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+            "${RAKAZO_UPDATER_URL:+${RAKAZO_UPDATER_TOKEN:-}}",
+      );
       // The database password reaches both processes only inside DATABASE_URL.
       expect(stackEnvironment(files, "api")).not.toHaveProperty("POSTGRES_PASSWORD");
       // The owner login goes only to the migrate container, which gets nothing else.
