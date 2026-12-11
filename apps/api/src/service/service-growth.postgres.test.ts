@@ -72,6 +72,7 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
           status,
           idempotencyKey: randomUUID(),
           request: {},
+          result: status === "completed" ? { data: {} } : undefined,
           updatedAt,
           ...(batchActions ? { batchActions } : {}),
         },
@@ -84,6 +85,23 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
     await effect(batch, "completed", daysAgo(9), [post]);
     await effect(batch, "pending", daysAgo(1), ["GMAIL_SEND_EMAIL"]);
     await effect(post, "denied", daysAgo(1));
+    // A failed call still completes, with the error as its result.
+    const failedPost = await effect(post, "completed", daysAgo(1));
+    await system.externalEffect.update({
+      where: { id: failedPost.id },
+      data: { result: { error: "1 out of 1 tools failed" }, updatedAt: daysAgo(1) },
+    });
+    // More than one page of posts waiting.
+    await system.externalEffect.createMany({
+      data: Array.from({ length: 501 }, () => ({
+        spaceId: id,
+        runId: run.id,
+        kind: post,
+        status: "pending",
+        idempotencyKey: randomUUID(),
+        request: {},
+      })),
+    });
 
     await system.botEmailAddress.create({ data: { name: `leads-${id}`, botId: leads } });
     let n = 0;
@@ -113,6 +131,9 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
     await mail(true, "t1", daysAgo(0.5));
     await mail(true, "t3", daysAgo(30));
     await mail(false, "t3", daysAgo(1));
+    // Someone wrote in first and the bot answered: that is not a reply to outreach.
+    await mail(false, "t4", daysAgo(5));
+    await mail(true, "t4", daysAgo(4));
   });
 
   afterAll(async () => {
@@ -125,23 +146,25 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
   it("counts posts on X waiting and published this week, and when the next ones are drafted", async () => {
     const growth = await spaceGrowth(system, id, now);
     expect(growth.posts).toEqual({
-      networks: [{ network: "X", waiting: 3, published_this_week: 1 }],
+      networks: [{ network: "X", waiting: 504, published_this_week: 1 }],
       next_draft_at: "2027-03-15T09:00:00.000Z",
     });
   });
 
   it("counts outreach from the last 14 days, threads that got a reply, and the inbox", async () => {
     const growth = await spaceGrowth(system, id, now);
-    expect(growth.mail?.outreach).toMatchObject({ sent: 3, threads: 2, replied: 1 });
+    expect(growth.mail?.outreach).toMatchObject({ sent: 4, threads: 3, replied: 1 });
     expect(growth.mail?.outreach.recent.map((m) => [m.subject, m.recipients, m.replied])).toEqual([
       ["Hello t1", 2, true],
       ["Hello t2", 2, false],
       ["Hello t1", 2, true],
+      ["Hello t4", 2, false],
     ]);
-    expect(growth.mail?.inbox.unread).toBe(1);
+    expect(growth.mail?.inbox.unread).toBe(2);
     expect(growth.mail?.inbox.recent.map((m) => [m.from, m.subject, m.read])).toEqual([
       ["Ada", "Hello t3", false],
       ["Ada", "Hello t1", true],
+      ["Ada", "Hello t4", false],
     ]);
   });
 
