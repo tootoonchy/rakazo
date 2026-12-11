@@ -32,12 +32,20 @@ import { routineRowData } from "../routines/routines.js";
 import { projectToolsToken } from "./project-hub.js";
 import { spaceActivity, spaceRoutines } from "./service-dashboard.js";
 import { ServiceError } from "./service-error.js";
+import type { RoutineActions } from "./service-routines.js";
+import {
+  changeRoutine,
+  RoutineChangeInput,
+  RoutineWakeInput,
+  wakeRoutine,
+} from "./service-routines.js";
 import type { ProjectType, StarterBotKey } from "./service-starters.js";
 import {
   PROJECT_TYPES,
   STARTER_BOT_KEYS,
   STARTER_BOTS,
   STARTER_ROUTINES,
+  starterSpawnKey,
 } from "./service-starters.js";
 
 /**
@@ -55,7 +63,9 @@ import {
  *   GET  /api/v1/service/credits        the credits a project's Space has left, and its daily cap
  *   POST /api/v1/service/credits        set the Space's own daily cap and its premium models opt-in
  *   GET  /api/v1/service/routines       the Space's routines: schedule and next run
- *   GET  /api/v1/service/activity       which bots are working now, and their recent runs
+ *   POST /api/v1/service/routines       turn a routine on or off, or set the CEO's check-in hours
+ *   POST /api/v1/service/routines/wake  run a routine now
+ *   GET  /api/v1/service/activity       each bot working, waiting on the owner or idle; recent runs
  */
 export const SERVICE_API_PATH = "/api/v1/service";
 const MAX_BODY_BYTES = 256 * 1024;
@@ -84,6 +94,8 @@ export type ServiceApiDeps = {
    * before it opens a checkout (a payments provider that sells credits, and a deployment model).
    */
   topUps?: boolean;
+  /** The app's routine actions; without them the routines can be read but not changed. */
+  routines?: RoutineActions;
   /**
    * The hub's tools for bots (tasks, decisions, briefs, founder questions), when it offers them. Each
    * provisioned Space is connected to them with a token for its own project.
@@ -158,7 +170,6 @@ const MemoryInput = z.object({
   content: z.string().min(1).max(60_000),
 });
 
-const spawnKey = (key: string) => `service:${key}`;
 const projectSlug = (id: string) => `project-${id.toLowerCase()}`;
 const newId = () => randomBytes(16).toString("hex");
 
@@ -180,13 +191,13 @@ async function spaceOwner(prisma: PrismaClient, spaceId: string): Promise<Actor>
 
 async function starterBots(prisma: PrismaClient, spaceId: string) {
   const rows = await prisma.bot.findMany({
-    where: { spaceId, spawnKey: { in: STARTER_BOTS.map((bot) => spawnKey(bot.key)) } },
+    where: { spaceId, spawnKey: { in: STARTER_BOTS.map((bot) => starterSpawnKey(bot.key)) } },
     select: { id: true, spawnKey: true },
   });
   return Object.fromEntries(
     STARTER_BOTS.map((bot) => [
       bot.key,
-      rows.find((row) => row.spawnKey === spawnKey(bot.key))?.id ?? null,
+      rows.find((row) => row.spawnKey === starterSpawnKey(bot.key))?.id ?? null,
     ]),
   ) as Record<StarterBotKey, string | null>;
 }
@@ -248,7 +259,7 @@ async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionIn
       description: "",
       instructions: starter.about,
       notifyOnFinish: true,
-      spawnKey: spawnKey(starter.key),
+      spawnKey: starterSpawnKey(starter.key),
     });
     bots[starter.key] = bot.id;
   }
@@ -632,6 +643,21 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
     `${SERVICE_API_PATH}/routines`,
     handle(z.object({ space_id: line(64) }), (input) => spaceRoutines(deps.prisma, input.space_id)),
   );
+  const routines = deps.routines;
+  if (routines) {
+    app.post(
+      `${SERVICE_API_PATH}/routines`,
+      handle(RoutineChangeInput, async (input) =>
+        changeRoutine(deps.prisma, routines, await spaceOwner(deps.prisma, input.space_id), input),
+      ),
+    );
+    app.post(
+      `${SERVICE_API_PATH}/routines/wake`,
+      handle(RoutineWakeInput, async (input) =>
+        wakeRoutine(deps.prisma, routines, await spaceOwner(deps.prisma, input.space_id), input),
+      ),
+    );
+  }
   app.get(
     `${SERVICE_API_PATH}/activity`,
     handle(z.object({ space_id: line(64) }), (input) => spaceActivity(deps.prisma, input.space_id)),
