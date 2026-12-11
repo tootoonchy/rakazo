@@ -41,10 +41,8 @@ import {
   activeFreeByokTier,
   billingAccountForOrganization,
   byokFreeUntil,
-  costMarkup,
   createBillingAccount,
   creditAccount,
-  creditsUsedSinceAdded,
   expireModelCredits,
   extendByokTrialCheckout,
   hasBillingAccess,
@@ -52,7 +50,6 @@ import {
   holdsUnspentCreditGrant,
   MICROS_PER_DOLLAR,
   monthlyCreditUsage,
-  monthlyPlatformFeeCents,
   needsBillingPortal,
   organizationForMember,
   organizationOwnerHadTrial,
@@ -68,6 +65,7 @@ import {
   syncBillingSnapshot,
   syncCreditPurchases,
   unexpiredCreditAccount,
+  whiteLabelCreditStatus,
 } from "@rakazo/db";
 import { bestEffort, getLogger, runWithLogContext } from "@rakazo/logging";
 import { applyAccessGrants, grantCreditCode } from "../auth/access-grants.js";
@@ -714,10 +712,10 @@ export function createBillingService(deps: {
         const sized = supportsComputerSizing();
         const media = deps.mediaGeneration;
         const fits = media && mediaWithinAllowance(media);
-        const [credits, creditsUsed, account, computerAllowance, mediaLeft, days, hadTrial, usage] =
+        const [credits, whiteLabel, account, computerAllowance, mediaLeft, days, hadTrial, usage] =
           await Promise.all([
             unexpiredCreditAccount(prisma, organizationId),
-            creditsUsedSinceAdded(prisma, organizationId),
+            whiteLabelCreditStatus(prisma, organizationId),
             billingAccountForOrganization(prisma, organizationId),
             deps.sandbox
               ? sandboxAllowance({ prisma, sandbox: deps.sandbox }, organizationId)
@@ -767,8 +765,7 @@ export function createBillingService(deps: {
                 ? "credits"
                 : null,
           balanceUsd: Number(credits.balanceMicros) / MICROS_PER_DOLLAR,
-          creditsUsedUsd: Number(creditsUsed.usedMicros) / MICROS_PER_DOLLAR,
-          creditsAddedAt: creditsUsed.addedAt?.toISOString() ?? null,
+          ...whiteLabel,
           monthlyAmountCents: account?.creditAmountCents ?? null,
           ...(credits.mode === "credits" &&
             account?.creditAmountCents &&
@@ -784,8 +781,6 @@ export function createBillingService(deps: {
           ...(canChange &&
             provider.setMonthlyCredits && { canChangeMonthlyCredits: true as const }),
           creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
-          monthlyPlatformFeeCents: monthlyPlatformFeeCents(),
-          creditsAtCost: costMarkup() === 1,
           byokPriceCents:
             BYOK_TIERS.standard.monthlyPriceCents &&
             (free
