@@ -22,6 +22,11 @@ const outgoingDrafts: Readonly<Record<string, OutgoingDraftDescriptor>> = {
   },
 };
 
+/** Modified by Agental: the actions that publish a post, and the network each posts to. */
+export const composioPostActions = Object.entries(outgoingDrafts).flatMap(([action, draft]) =>
+  draft.kind === "post" ? [{ action, network: draft.source }] : [],
+);
+
 const COMPOSIO_BATCH: ToolBatch = {
   items: "tools",
   action: "tool_slug",

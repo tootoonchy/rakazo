@@ -7,7 +7,7 @@ import { starterBotKey } from "./service-starters.js";
 /** How many of a Space's latest runs the activity read lists. */
 const RECENT_RUNS = 20;
 
-async function requireSpace(prisma: PrismaClient, spaceId: string) {
+export async function requireSpace(prisma: PrismaClient, spaceId: string) {
   const space = await prisma.space.findUnique({ where: { id: spaceId }, select: { id: true } });
   if (!space) throw new ServiceError(404, "space_not_found");
 }

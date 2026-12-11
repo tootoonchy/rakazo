@@ -117,6 +117,8 @@ export * from "./integrations/installed-connectors.js";
 export * from "./integrations/integration-provider-settings.js";
 export * from "./integrations/plugin-connectors.js";
 export * from "./integrations/plugin-marketplace.js";
+// Modified by Agental: posts counted for the project hub.
+export { POST_ACTIONS } from "./integrations/post-actions.js";
 export * from "./integrations/remote-mcp-details.js";
 export * from "./integrations/third-party-connector-emulator.js";
 export * from "./locks/advisory-lock.js";
