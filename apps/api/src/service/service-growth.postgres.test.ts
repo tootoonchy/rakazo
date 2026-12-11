@@ -63,7 +63,8 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
         trigger: "routine",
       },
     });
-    const effect = (kind: string, status: string, updatedAt: Date, batchActions?: string[]) =>
+    // A batch stores each action once in `batchActions`; its request has one item per call.
+    const effect = (kind: string, status: string, updatedAt: Date, items?: string[]) =>
       system.externalEffect.create({
         data: {
           spaceId: id,
@@ -71,10 +72,12 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
           kind,
           status,
           idempotencyKey: randomUUID(),
-          request: {},
+          request: items
+            ? { tools: items.map((slug) => ({ tool_slug: slug, arguments: {} })) }
+            : {},
           result: status === "completed" ? { data: {} } : undefined,
           updatedAt,
-          ...(batchActions ? { batchActions } : {}),
+          ...(items ? { batchActions: [...new Set(items)] } : {}),
         },
       });
     const batch = "COMPOSIO_MULTI_EXECUTE_TOOL";
