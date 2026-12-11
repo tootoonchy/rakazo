@@ -30,8 +30,15 @@ import type { Context, Hono } from "hono";
 import * as z from "zod";
 import { routineRowData } from "../routines/routines.js";
 import { projectToolsToken } from "./project-hub.js";
-import type { ProjectType } from "./service-starters.js";
-import { PROJECT_TYPES, STARTER_BOTS, STARTER_ROUTINES } from "./service-starters.js";
+import { spaceActivity, spaceRoutines } from "./service-dashboard.js";
+import { ServiceError } from "./service-error.js";
+import type { ProjectType, StarterBotKey } from "./service-starters.js";
+import {
+  PROJECT_TYPES,
+  STARTER_BOT_KEYS,
+  STARTER_BOTS,
+  STARTER_ROUTINES,
+} from "./service-starters.js";
 
 /**
  * The service API: how the system that owns the projects (the "project hub") sets up and drives
@@ -47,6 +54,8 @@ import { PROJECT_TYPES, STARTER_BOTS, STARTER_ROUTINES } from "./service-starter
  *   GET  /api/v1/service/usage          real cost and credits charged per project, for a month
  *   GET  /api/v1/service/credits        the credits a project's Space has left, and its daily cap
  *   POST /api/v1/service/credits        set the Space's own daily cap and its premium models opt-in
+ *   GET  /api/v1/service/routines       the Space's routines: schedule and next run
+ *   GET  /api/v1/service/activity       which bots are working now, and their recent runs
  */
 export const SERVICE_API_PATH = "/api/v1/service";
 const MAX_BODY_BYTES = 256 * 1024;
@@ -76,7 +85,7 @@ export type ServiceApiDeps = {
    */
   topUps?: boolean;
   /**
-   * The hub's tools for bots (suggest a task, record a decision), when it offers them. Each
+   * The hub's tools for bots (tasks, decisions, briefs, founder questions), when it offers them. Each
    * provisioned Space is connected to them with a token for its own project.
    */
   projectTools?: {
@@ -100,7 +109,7 @@ const PROJECT_TOOLS_SLUG = "project";
 
 const externalId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const line = (max: number) => z.string().trim().min(1).max(max);
-const botKey = z.enum(["operator", "leads", "content"]);
+const botKey = z.enum(STARTER_BOT_KEYS);
 
 const ProvisionInput = z.object({
   external_project_id: externalId,
@@ -153,15 +162,6 @@ const spawnKey = (key: string) => `service:${key}`;
 const projectSlug = (id: string) => `project-${id.toLowerCase()}`;
 const newId = () => randomBytes(16).toString("hex");
 
-class ServiceError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409,
-    readonly code: string,
-  ) {
-    super(code);
-  }
-}
-
 /** The Space's owner, as the actor work in the Space is done for. */
 async function spaceOwner(prisma: PrismaClient, spaceId: string): Promise<Actor> {
   const member = await prisma.member.findFirst({
@@ -188,7 +188,7 @@ async function starterBots(prisma: PrismaClient, spaceId: string) {
       bot.key,
       rows.find((row) => row.spawnKey === spawnKey(bot.key))?.id ?? null,
     ]),
-  ) as Record<"operator" | "leads" | "content", string | null>;
+  ) as Record<StarterBotKey, string | null>;
 }
 
 function signInUrl(
@@ -307,7 +307,7 @@ async function connectProjectTools(
     const config = McpServerConfigInput.parse({
       slug: PROJECT_TOOLS_SLUG,
       name: "Project",
-      description: "Suggest tasks and record decisions for this project.",
+      description: "Suggest tasks, record decisions and briefs, and ask the owner to decide.",
       transport: "streamable_http",
       endpoint: tools.url,
       headers: { authorization: `Bearer ${projectToolsToken(tools.secret, projectId)}` },
@@ -627,5 +627,13 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
   app.post(
     `${SERVICE_API_PATH}/credits`,
     handle(DailyCapInput, (input) => setDailyCap(deps.prisma, input, deps.topUps ?? false)),
+  );
+  app.get(
+    `${SERVICE_API_PATH}/routines`,
+    handle(z.object({ space_id: line(64) }), (input) => spaceRoutines(deps.prisma, input.space_id)),
+  );
+  app.get(
+    `${SERVICE_API_PATH}/activity`,
+    handle(z.object({ space_id: line(64) }), (input) => spaceActivity(deps.prisma, input.space_id)),
   );
 }
