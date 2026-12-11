@@ -62,6 +62,7 @@ export async function hostedModelCreditObserver(
       // it. Read for each such call, so turning it off stops the next call, not the next run.
       const outputPrice =
         offering?.price?.output ??
+        call.outputUsdPerMillion ??
         creditsOutputPriceUsd({ provider: call.provider, id: call.modelId });
       if (
         isPremiumModelPrice(outputPrice) &&

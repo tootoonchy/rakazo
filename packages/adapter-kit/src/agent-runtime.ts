@@ -386,6 +386,9 @@ export interface ModelCallObserver {
     maxOutputTokens: number | null;
     /** Conservative dollar bound from the resolved model pricing; absent means unknown. */
     maxCostUsd?: number;
+    /** Modified by Agental: the resolved model's highest output rate, in dollars per million
+     * tokens, including pricing read live from the provider; absent means unknown. */
+    outputUsdPerMillion?: number;
     /** Explicit adapter-known write bucket required by this request, not a billing prediction. */
     cacheWriteRetention?: "1h";
   }): string | Promise<string>;
