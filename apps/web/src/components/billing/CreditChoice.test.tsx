@@ -134,7 +134,7 @@ it.each([
   },
   {
     name: "credits",
-    label: "Subscribe to credits",
+    label: "Subscribe to AI included",
     open: () =>
       billing.purchaseCredits.mockResolvedValue({ url: "https://checkout.example/credits" }),
     url: "https://checkout.example/credits",
@@ -153,7 +153,7 @@ it.each([
 
     expect(assign).toHaveBeenCalledWith(url);
     expect(buttonByLabel(container, label).disabled).toBe(false);
-    expect(buttonByLabel(container, "Subscribe to credits").disabled).toBe(false);
+    expect(buttonByLabel(container, "Subscribe to AI included").disabled).toBe(false);
     expect(buttonByLabel(container, "Subscribe with your own AI").disabled).toBe(false);
     expect(accountMenuDisabled.at(-1)).toBe(false);
     act(() => root.unmount());
@@ -161,20 +161,14 @@ it.each([
   },
 );
 
-// Modified by Agental: a deployment's monthly fee is not credits, and a markup is not cost.
-it("says what part of a monthly payment is credits, and claims provider cost only at cost", async () => {
+// Modified by Agental: a deployment's monthly fee is not credits.
+it("says what part of a monthly payment is credits when the deployment charges a fee", async () => {
   const upstream = await renderChoice();
-  expect(upstream.container.textContent).toContain("goes to model usage.");
-  expect(upstream.container.textContent).toContain("Models at provider cost");
+  expect(upstream.container.textContent).toContain("AI usage included.");
   await act(async () => upstream.root.unmount());
-  const hosted = await renderChoice({
-    ...status,
-    monthlyPlatformFeeCents: 1000,
-    creditsAtCost: false,
-  });
+  const hosted = await renderChoice({ ...status, monthlyPlatformFeeCents: 1000 });
   expect(hosted.container.textContent).toContain("of model credits.");
-  expect(hosted.container.textContent).not.toContain("goes to model usage.");
-  expect(hosted.container.textContent).not.toContain("Models at provider cost");
+  expect(hosted.container.textContent).not.toContain("AI usage included.");
   await act(async () => hosted.root.unmount());
 });
 
@@ -222,14 +216,14 @@ it("disables billing actions while opening the portal and re-enables them on fai
 
   await settle(() => manage?.click());
   expect(manage?.disabled).toBe(true);
-  expect(buttonByLabel(container, "Subscribe to credits").disabled).toBe(true);
+  expect(buttonByLabel(container, "Subscribe to AI included").disabled).toBe(true);
   expect(buttonByLabel(container, "Subscribe with your own AI").disabled).toBe(true);
 
   await settle(() => portal.reject(new Error("Portal unavailable")));
   expect(toast.error).toHaveBeenCalledWith("Could not open billing");
   expect(assign).not.toHaveBeenCalled();
   expect(manage?.disabled).toBe(false);
-  expect(buttonByLabel(container, "Subscribe to credits").disabled).toBe(false);
+  expect(buttonByLabel(container, "Subscribe to AI included").disabled).toBe(false);
   expect(buttonByLabel(container, "Subscribe with your own AI").disabled).toBe(false);
 
   act(() => root.unmount());

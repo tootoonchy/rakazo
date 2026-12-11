@@ -128,7 +128,6 @@ export function CreditChoice({
   const annualCents = offer ? offer.annualPriceCents : status.byokAnnualPriceCents;
   // A tier offered monthly only bills monthly whatever was picked before.
   const interval = annualCents ? chosenInterval : "month";
-  const credit = formatBillingAmount(amount, "usd", i18n.locale);
   const fee = status.monthlyPlatformFeeCents ?? 0;
   const creditsIncluded = formatBillingAmount(Math.max(0, amount - fee), "usd", i18n.locale);
   const [pending, setPending] = useState(false);
@@ -288,7 +287,7 @@ export function CreditChoice({
           }
         />
         <PlanCard
-          title={<Trans>Credits</Trans>}
+          title={<Trans>AI included</Trans>}
           price={
             <CreditAmountSelect
               monthly
@@ -297,21 +296,19 @@ export function CreditChoice({
             />
           }
           detail={
-            // Modified by Agental: a deployment's monthly fee is not credits, and a markup is not cost.
+            // Modified by Agental: a deployment's monthly fee is not credits.
             fee ? (
               <Trans>Includes {creditsIncluded} of model credits.</Trans>
             ) : (
-              <Trans>All {credit} goes to model usage.</Trans>
+              <Trans>No API key needed. AI usage included.</Trans>
             )
           }
-          features={
-            status.creditsAtCost === false ? features : [...features, t`Models at provider cost`]
-          }
+          features={features}
           action={
             <Button
               className="w-full"
               disabled={pending || !status.canManage || !status.creditPurchasesEnabled}
-              aria-label={t`Subscribe to credits`}
+              aria-label={t`Subscribe to AI included`}
               onClick={() => void choose(false)}
             >
               <Trans>Subscribe</Trans>

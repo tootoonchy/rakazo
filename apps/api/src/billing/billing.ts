@@ -42,7 +42,6 @@ import {
   activeFreeByokTier,
   billingAccountForOrganization,
   byokFreeUntil,
-  costMarkup,
   createBillingAccount,
   creditAccount,
   creditsUsedSinceAdded,
@@ -51,6 +50,7 @@ import {
   hasBillingAccess,
   hasModelAccess,
   MICROS_PER_DOLLAR,
+  monthlyCreditUsage,
   monthlyPlatformFeeCents,
   needsBillingPortal,
   organizationForMember,
@@ -107,6 +107,10 @@ export interface BillingService extends ComputerSizes {
   readonly modelCreditsEnabled: boolean;
   readonly referralsEnabled: boolean;
   status(actor: Actor): Promise<BillingStatus>;
+  /** Lightweight credit-access check for `me` / `bootstrap`, avoiding full billing status queries. */
+  modelFundingAccess?(
+    actor: Actor,
+  ): Promise<{ creditsAvailable: boolean; creditPurchasesEnabled: boolean }>;
   computerUsage(actor: Actor): ReturnType<typeof readComputerUsage>;
   selectFunding(
     actor: Actor,
@@ -696,6 +700,28 @@ export function createBillingService(deps: {
       managedOrganization,
     }),
 
+    async modelFundingAccess(actor) {
+      if (!modelCredits) {
+        return { creditsAvailable: false, creditPurchasesEnabled: false };
+      }
+      const { organizationId, isOwner } = await organization(actor);
+      if (isOwner)
+        await applyAccessGrants(prisma, { ...actor, organizationId }).catch((error) =>
+          getLogger().error("access grant failed", error),
+        );
+      const credits = await unexpiredCreditAccount(prisma, organizationId);
+      const funding =
+        credits.mode === "byok"
+          ? "byok"
+          : credits.balanceMicros > 0n || credits.mode === "credits"
+            ? "credits"
+            : null;
+      return {
+        creditsAvailable: funding === "credits" || credits.balanceMicros > 0n,
+        creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
+      };
+    },
+
     async status(actor) {
       if (modelCredits) {
         const { organizationId, isOwner } = await organization(actor);
@@ -706,7 +732,7 @@ export function createBillingService(deps: {
         const sized = supportsComputerSizing();
         const media = deps.mediaGeneration;
         const fits = media && mediaWithinAllowance(media);
-        const [credits, creditsUsed, account, computerAllowance, mediaLeft, days, hadTrial] =
+        const [credits, creditsUsed, account, computerAllowance, mediaLeft, days, hadTrial, usage] =
           await Promise.all([
             unexpiredCreditAccount(prisma, organizationId),
             creditsUsedSinceAdded(prisma, organizationId),
@@ -721,6 +747,7 @@ export function createBillingService(deps: {
               : null,
             trialDays(organizationId),
             organizationOwnerHadTrial(prisma, organizationId, "byok"),
+            monthlyCreditUsage(prisma, organizationId),
           ]);
         const now = new Date();
         const subscriptionStatus = account?.status ?? null;
@@ -753,10 +780,20 @@ export function createBillingService(deps: {
           creditsUsedUsd: Number(creditsUsed.usedMicros) / MICROS_PER_DOLLAR,
           creditsAddedAt: creditsUsed.addedAt?.toISOString() ?? null,
           monthlyAmountCents: account?.creditAmountCents ?? null,
+          ...(credits.mode === "credits" &&
+            account?.creditAmountCents &&
+            hasBillingAccess(subscriptionStatus) &&
+            usage && {
+              planUsage: {
+                usedPercent: usage.usedPercent,
+                resetsAt: usage.resetsAt.toISOString(),
+                // Top-ups stay outside the meter, so what is left of them is shown beside it.
+                extraUsd: Number(usage.extraMicros) / MICROS_PER_DOLLAR,
+              },
+            }),
           ...(isOwner && provider.setMonthlyCredits && { canChangeMonthlyCredits: true as const }),
           creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
           monthlyPlatformFeeCents: monthlyPlatformFeeCents(),
-          creditsAtCost: costMarkup() === 1,
           byokPriceCents:
             BYOK_TIERS.standard.monthlyPriceCents &&
             (free
