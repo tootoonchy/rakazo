@@ -15,7 +15,7 @@ import type { RoutineActions } from "./service-routines.js";
 type AppRouter = ReturnType<typeof createRouter>;
 
 /** The app's routine procedures, called in process as the given member. */
-function routineActions(router: AppRouter): RoutineActions {
+export function routineActions(router: AppRouter): RoutineActions {
   const as = (actor: Actor) => createRouterClient(router, { context: { actor } }).routines;
   return {
     update: (actor, input) => as(actor).update(input),
