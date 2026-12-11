@@ -1,6 +1,6 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { randomUUID } from "node:crypto";
-import type { PrismaClient } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
 import { asSystem, createDb } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spaceGrowth } from "./service-growth.js";
@@ -88,6 +88,41 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
     await effect(batch, "completed", daysAgo(9), [post]);
     await effect(batch, "pending", daysAgo(1), ["GMAIL_SEND_EMAIL"]);
     await effect(post, "denied", daysAgo(1));
+    // Calls through the catalog or a bound connection keep their arguments inside an approval
+    // envelope; the effect is named after the tool it resolved to.
+    const enveloped = (kind: string, request: Prisma.InputJsonArray, batchActions?: string[]) =>
+      system.externalEffect.create({
+        data: {
+          spaceId: id,
+          runId: run.id,
+          kind,
+          status: "pending",
+          idempotencyKey: randomUUID(),
+          request,
+          ...(batchActions ? { batchActions } : {}),
+        },
+      });
+    const marker = "__rakazoCatalogTool";
+    const twoPosts = { tools: [{ tool_slug: post }, { tool_slug: post }] };
+    await enveloped(post, [
+      marker,
+      "composio_execute_tool",
+      { id: `r:${post}`, arguments: { text: "Hi." } },
+    ]);
+    await enveloped(
+      batch,
+      [marker, "composio_execute_tool", { id: `r:${batch}`, arguments: twoPosts }],
+      [post],
+    );
+    await enveloped(
+      batch,
+      [
+        marker,
+        "direct",
+        { route: { connectorId: "c", resourceId: "r", toolName: batch }, args: twoPosts },
+      ],
+      [post],
+    );
     // A failed call still completes, with the error as its result.
     const failedPost = await effect(post, "completed", daysAgo(1));
     await system.externalEffect.update({
@@ -149,7 +184,7 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
   it("counts posts on X waiting and published this week, and when the next ones are drafted", async () => {
     const growth = await spaceGrowth(system, id, now);
     expect(growth.posts).toEqual({
-      networks: [{ network: "X", waiting: 504, published_this_week: 1 }],
+      networks: [{ network: "X", waiting: 509, published_this_week: 1 }],
       next_draft_at: "2027-03-15T09:00:00.000Z",
     });
   });
