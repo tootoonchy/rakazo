@@ -6,8 +6,17 @@ import type { PrismaClient } from "../database/client.js";
 import { isUniqueViolation } from "../database/prisma-errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { FREE_BYOK_ACCOUNT_SELECT } from "./billing.js";
-import { chargedMicros, creditsGrantedCents, dailyCreditCapMicros } from "./cost-markup.js";
-import { enforceDailyCreditCap, enforceModelCreditCap } from "./model-credit-cap.js";
+import {
+  chargedMicros,
+  creditsGrantedCents,
+  dailyCreditCapMicros,
+  monthlyPlatformFeeCents,
+} from "./cost-markup.js";
+import {
+  creditsUsedSinceAdded,
+  enforceDailyCreditCap,
+  enforceModelCreditCap,
+} from "./model-credit-cap.js";
 import {
   allocateCreditLots,
   allocatedMicros,
@@ -68,6 +77,16 @@ export async function unexpiredCreditAccount(
   const unsynced = (lots._sum.availableMicros ?? 0n) - funded;
   const expiring = (lapsed._sum.availableMicros ?? 0n) - (unsynced > 0n ? unsynced : 0n);
   return { ...account, balanceMicros: account.balanceMicros - (expiring > 0n ? expiring : 0n) };
+}
+
+/** Modified by Agental: the white-label's fields on an organization's billing status. */
+export async function whiteLabelCreditStatus(prisma: PrismaClient, organizationId: string) {
+  const used = await creditsUsedSinceAdded(prisma, organizationId);
+  return {
+    creditsUsedUsd: Number(used.usedMicros) / MICROS_PER_DOLLAR,
+    creditsAddedAt: used.addedAt?.toISOString() ?? null,
+    monthlyPlatformFeeCents: monthlyPlatformFeeCents(),
+  };
 }
 
 /**
