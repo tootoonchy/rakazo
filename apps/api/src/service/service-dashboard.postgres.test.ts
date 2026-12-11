@@ -1,13 +1,14 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { randomUUID } from "node:crypto";
-import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { asSystem, createDb } from "@rakazo/db";
 import { Hono } from "hono";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { RouterDeps } from "../router.js";
+import { createRouter } from "../router.js";
 import type { ServiceApiDeps } from "./service-api.js";
 import { mountServiceApi, SERVICE_API_PATH } from "./service-api.js";
-import type { RoutineActions } from "./service-routines.js";
+import { routineActions } from "./service-wiring.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const dbTests = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -19,18 +20,10 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
   let system: PrismaClient;
   let close: () => Promise<void>;
   const bots: Record<string, string> = {};
-
   const routines: Record<string, string> = {};
-  const updates: unknown[] = [];
-  let refuse: Error | null = null;
-  // The app's own routine procedures have their own tests; these record what the hub asked for.
-  const actions: RoutineActions = {
-    update: async (actor, input) => {
-      if (refuse) throw refuse;
-      updates.push({ userId: actor.userId, ...input });
-    },
-    runNow: async (_actor, routineId) => ({ runId: `run-of-${routineId}` }),
-  };
+  // Nothing works the job queue or follows the bots' threads here.
+  const jobs = { enqueue: async () => {}, cancel: async () => {} };
+  const events = { append: async () => {} };
 
   const read = (path: string, token = secret) =>
     app.request(`${SERVICE_API_PATH}/${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -117,13 +110,17 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
     await run("Content", "completed", new Date("2027-01-01T01:00:00.000Z"));
     await run("CEO", "running", new Date("2027-01-01T02:00:00.000Z"));
     await run("Leads", "waiting_input", new Date("2027-01-01T03:00:00.000Z"));
-    // The route under test reads only the database and the secret.
-    mountServiceApi(app, { prisma: db.prisma, secret, routines: actions } as ServiceApiDeps);
-  });
-
-  beforeEach(() => {
-    updates.length = 0;
-    refuse = null;
+    const router = createRouter({
+      prisma: db.prisma,
+      env: {},
+      jobs,
+      events,
+    } as unknown as RouterDeps);
+    mountServiceApi(app, {
+      prisma: db.prisma,
+      secret,
+      routines: routineActions(router),
+    } as ServiceApiDeps);
   });
 
   afterAll(async () => {
@@ -194,20 +191,26 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
     ]);
   });
 
-  it("turns a routine off and sets the CEO's check-in hours as the Space's owner", async () => {
-    const off = await send("routines", { space_id: id, routine_id: routines.leads, active: false });
+  it("turns the running check-in off and sets its hours, saved as the Space's owner", async () => {
+    const off = await send("routines", {
+      space_id: id,
+      routine_id: routines.checkIn,
+      active: false,
+    });
     expect(off.status).toBe(200);
-    expect(((await off.json()) as { id: string }).id).toBe(routines.leads);
+    expect(((await off.json()) as { id: string }).id).toBe(routines.checkIn);
     const hours = await send("routines", {
       space_id: id,
       routine_id: routines.checkIn,
       check_in_hours: 12,
     });
     expect(hours.status).toBe(200);
-    expect(updates).toEqual([
-      { userId: id, routineId: routines.leads, active: false },
-      { userId: id, routineId: routines.checkIn, crons: ["0 */12 * * *"] },
-    ]);
+    expect(
+      await system.routine.findUniqueOrThrow({
+        where: { id: routines.checkIn },
+        select: { active: true, crons: true },
+      }),
+    ).toEqual({ active: false, crons: ["0 */12 * * *"] });
   });
 
   it("sets check-in hours only on the CEO's routines, and only to hours that divide a day", async () => {
@@ -228,27 +231,41 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
       "status",
       400,
     );
-    expect(updates).toEqual([]);
+    expect(
+      (await system.routine.findUniqueOrThrow({ where: { id: routines.leads } })).crons,
+    ).toEqual(["0 10 * * 1"]);
   });
 
-  it("answers the app's refusal of a change with a stable code", async () => {
-    refuse = new ClientError("BAD_REQUEST", "This routine needs a trigger.");
-    const refused = await send("routines", {
-      space_id: id,
-      routine_id: routines.checkIn,
-      active: true,
+  it("answers the app's refusal of a change with a stable code and changes nothing", async () => {
+    const draft = await system.routine.create({
+      data: {
+        spaceId: id,
+        userId: id,
+        botId: bots.CEO!,
+        name: "Draft",
+        prompt: "Plan.",
+        crons: [],
+      },
     });
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: "routine_change_refused" });
+    try {
+      const refused = await send("routines", { space_id: id, routine_id: draft.id, active: true });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "routine_change_refused" });
+      expect((await system.routine.findUniqueOrThrow({ where: { id: draft.id } })).active).toBe(
+        false,
+      );
+    } finally {
+      await system.routine.delete({ where: { id: draft.id } });
+    }
   });
 
-  it("wakes a routine now, and only one in the Space", async () => {
-    const woken = await send("routines/wake", { space_id: id, routine_id: routines.checkIn });
+  it("wakes a routine now with a new run, and only one in the Space", async () => {
+    const woken = await send("routines/wake", { space_id: id, routine_id: routines.leads });
     expect(woken.status).toBe(200);
-    expect(await woken.json()).toEqual({
-      routine_id: routines.checkIn,
-      run_id: `run-of-${routines.checkIn}`,
-    });
+    const body = (await woken.json()) as { routine_id: string; run_id: string };
+    expect(body.routine_id).toBe(routines.leads);
+    const run = await system.run.findUniqueOrThrow({ where: { id: body.run_id } });
+    expect(run).toMatchObject({ spaceId: id, botId: bots.Leads });
     const elsewhere = await send("routines/wake", { space_id: id, routine_id: "no-such-routine" });
     expect(elsewhere.status).toBe(404);
     expect(await elsewhere.json()).toEqual({ error: "routine_not_found" });
