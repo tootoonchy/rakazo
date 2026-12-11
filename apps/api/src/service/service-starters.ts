@@ -8,6 +8,14 @@ export const STARTER_BOT_KEYS = ["operator", "leads", "content", "ceo"] as const
 export type StarterBotKey = (typeof STARTER_BOT_KEYS)[number];
 type StarterBot = { key: StarterBotKey; name: string; about: string };
 
+/** How a starter bot is marked in its Space, so provisioning twice finds it. */
+export const starterSpawnKey = (key: StarterBotKey) => `service:${key}`;
+
+/** Which starter bot a bot is, from its mark; null for a bot the owner made. */
+export function starterBotKey(spawnKey: string | null): StarterBotKey | null {
+  return STARTER_BOT_KEYS.find((key) => starterSpawnKey(key) === spawnKey) ?? null;
+}
+
 /** The bots every provisioned Space starts with. */
 export const STARTER_BOTS: readonly StarterBot[] = [
   {
