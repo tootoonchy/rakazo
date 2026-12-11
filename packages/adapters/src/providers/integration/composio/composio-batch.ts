@@ -27,6 +27,28 @@ export const composioPostActions = Object.entries(outgoingDrafts).flatMap(([acti
   draft.kind === "post" ? [{ action, network: draft.source }] : [],
 );
 
+/**
+ * Modified by Agental: the network of each post one call makes, read from its request. A batch
+ * names one action per item, so two posts in one batch count twice.
+ */
+export function composioPostNetworks(kind: string, request: unknown): string[] {
+  const network = (action: unknown) =>
+    composioPostActions.find((post) => post.action === action)?.network;
+  if (kind.endsWith(COMPOSIO_MULTI_EXECUTE_TOOL)) {
+    const items = (request as Record<string, unknown> | null)?.[COMPOSIO_BATCH.items];
+    if (!Array.isArray(items)) return [];
+    return items.flatMap((item) => {
+      const found =
+        item && typeof item === "object"
+          ? network((item as Record<string, unknown>)[COMPOSIO_BATCH.action])
+          : undefined;
+      return found ? [found] : [];
+    });
+  }
+  const post = composioPostActions.find((entry) => kind.endsWith(entry.action));
+  return post ? [post.network] : [];
+}
+
 const COMPOSIO_BATCH: ToolBatch = {
   items: "tools",
   action: "tool_slug",
