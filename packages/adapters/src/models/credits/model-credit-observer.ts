@@ -60,9 +60,10 @@ export async function hostedModelCreditObserver(
         throw new HostedModelCreditsRequiredError("This protocol requires a zero output tariff");
       // Modified by Agental: a premium model runs on credits only where the operator allowed
       // it. Read for each such call, so turning it off stops the next call, not the next run.
-      const outputPrice = offering?.price
-        ? offering.price.output
-        : creditsOutputPriceUsd({ provider: call.provider, id: call.modelId });
+      const outputPrice =
+        offering?.price?.output ??
+        call.outputUsdPerMillion ??
+        creditsOutputPriceUsd({ provider: call.provider, id: call.modelId });
       if (
         isPremiumModelPrice(outputPrice) &&
         !(await premiumModelsAllowed(prisma, membership.organizationId))

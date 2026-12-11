@@ -30,7 +30,7 @@ import {
 } from "../../../models/model-provider-allowlist.js";
 import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
 import { MODEL_CONNECT_TIMEOUT_MS } from "../pi-runtime-limits.js";
-import { maximumModelCallCost } from "../usage/pi-usage.js";
+import { highestOutputRate } from "../usage/pi-usage.js";
 import { LOCAL_PROVIDER_ID, registerLocalProvider } from "./pi-local-provider.js";
 import { applyPiModelCompatibility } from "./pi-model-compat.js";
 import { loadProviderOAuth } from "./pi-oauth.js";
@@ -302,12 +302,10 @@ function buildPiCatalog(): PiCatalogEntry[] {
     const routingFields = definition?.routingFields ?? cloudflareRoutingFields(provider.id);
     for (const model of providerModels) {
       if (!catalogModelServesAgents(model)) hiddenCatalogKeys.add(`${provider.id}:${model.id}`);
-      if (maximumModelCallCost(model.cost, 0, 0) !== undefined) {
+      const outputRate = highestOutputRate(model.cost);
+      if (outputRate !== undefined) {
         pricedCatalogKeys.add(`${provider.id}:${model.id}`);
-        catalogOutputPrices.set(
-          `${provider.id}:${model.id}`,
-          Math.max(...[model.cost, ...(model.cost.tiers ?? [])].map((tier) => tier.output)),
-        );
+        catalogOutputPrices.set(`${provider.id}:${model.id}`, outputRate);
       }
       const thinkingLevels = getSupportedThinkingLevels(model) as ThinkingLevel[];
       entries.push({

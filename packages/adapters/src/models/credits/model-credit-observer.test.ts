@@ -135,6 +135,21 @@ describe("approved model tariffs", () => {
     await expect(observer.beforeCall(call)).resolves.toBe("reservation-1");
     expect(premiumModelsAllowed).not.toHaveBeenCalled();
   });
+  it("gates an offering without a tariff by the price the call resolved", async () => {
+    const { price: _tariff, ...untariffed } = entry;
+    vi.stubEnv(
+      "MODEL_CREDIT_OFFERINGS",
+      JSON.stringify({ defaultOfferingId: entry.id, offerings: [untariffed] }),
+    );
+    vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
+    vi.stubEnv("PREMIUM_MODEL_OUTPUT_USD", "2");
+    vi.mocked(premiumModelsAllowed).mockResolvedValue(false);
+    const observer = await hostedModelCreditObserver({} as never, scope);
+    await expect(
+      observer.beforeCall({ ...call, maxCostUsd: 3, outputUsdPerMillion: 2 }),
+    ).rejects.toThrow("This model is not included in your plan. Choose another model.");
+    expect(reserveModelCredits).not.toHaveBeenCalled();
+  });
   it("stops the call when the premium threshold is not a usable number", async () => {
     configure();
     vi.stubEnv("PREMIUM_MODEL_OUTPUT_USD", "expensive");

@@ -503,6 +503,7 @@ export function observedPiStream(
                 options?.maxTokens ?? model.maxTokens,
                 cacheWriteRetention,
               ),
+              outputUsdPerMillion: highestOutputRate(model.cost),
               cacheWriteRetention,
             })
           : undefined;
@@ -737,6 +738,13 @@ function receivedText(message: AssistantMessage): string {
 }
 
 /** Includes higher context tiers and long-lived cache writes before any request can spend. */
+/** Modified by Agental: the highest output rate across a model's price tiers. */
+export function highestOutputRate(cost: Model<Api>["cost"]): number | undefined {
+  return maximumModelCallCost(cost, 0, 0) === undefined
+    ? undefined
+    : Math.max(...[cost, ...(cost.tiers ?? [])].map((tier) => tier.output));
+}
+
 export function maximumModelCallCost(
   cost: Model<Api>["cost"],
   inputTokens: number,
