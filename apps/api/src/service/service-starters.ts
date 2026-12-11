@@ -3,9 +3,11 @@
 export const PROJECT_TYPES = ["startup", "store", "academy"] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number];
 
-export type StarterBot = { key: "operator" | "leads" | "content"; name: string; about: string };
+export const STARTER_BOT_KEYS = ["operator", "leads", "content", "ceo"] as const;
+export type StarterBotKey = (typeof STARTER_BOT_KEYS)[number];
+export type StarterBot = { key: StarterBotKey; name: string; about: string };
 
-/** The three bots every provisioned Space starts with. */
+/** The bots every provisioned Space starts with. */
 export const STARTER_BOTS: readonly StarterBot[] = [
   {
     key: "operator",
@@ -25,6 +27,12 @@ export const STARTER_BOTS: readonly StarterBot[] = [
     about:
       "You draft posts, pages and emails in the owner's voice for them to review. Nothing is published until the owner approves it. Put links in the first comment, not in the post.",
   },
+  {
+    key: "ceo",
+    name: "CEO",
+    about:
+      "You lead this project. From the project facts and what the Space's memory records, keep a short roadmap for the next few weeks and turn it into tickets on the board, each assigned to Operator, Leads or Content with what done looks like. Keep a short plain-language brief of what is happening and what is stuck, and save it with record_brief when the project's tools offer it. Ask the owner only for decisions a founder must make, such as direction, money, the brand's voice or anything that cannot be undone, with request_founder_input when it is offered, giving options when you can. Never post, send, publish or spend anything yourself: that work goes to the right bot, and the owner approves it first.",
+  },
 ];
 
 type StarterRoutine = { bot: StarterBot["key"]; name: string; prompt: string; cron: string };
@@ -37,10 +45,29 @@ const WEEKLY_PLAN: StarterRoutine = {
   cron: "0 9 * * 1",
 };
 
+/** The CEO's routines, the same for every kind of project. */
+const CEO_ROUTINES: readonly StarterRoutine[] = [
+  {
+    bot: "ceo",
+    name: "Check-in",
+    prompt:
+      "Read the board, the project facts and memory. Adjust the roadmap if something changed, create or update tickets for Operator, Leads and Content, and refresh the brief with what is happening and what is stuck. Ask the owner only for founder decisions.",
+    cron: "0 */6 * * *",
+  },
+  {
+    bot: "ceo",
+    name: "Founder update",
+    prompt:
+      "Write the owner a short plain-language update: what moved since yesterday, what is stuck and why, what the team does next, and any decision only the owner can make, with options. Save it as the brief.",
+    cron: "0 8 * * *",
+  },
+];
+
 /** Starter routines per project type. Each is created paused: the owner switches it on. */
 export const STARTER_ROUTINES: Record<ProjectType, readonly StarterRoutine[]> = {
   startup: [
     WEEKLY_PLAN,
+    ...CEO_ROUTINES,
     {
       bot: "leads",
       name: "Weekly leads",
@@ -58,6 +85,7 @@ export const STARTER_ROUTINES: Record<ProjectType, readonly StarterRoutine[]> = 
   ],
   store: [
     WEEKLY_PLAN,
+    ...CEO_ROUTINES,
     {
       bot: "leads",
       name: "Weekly wholesale and creator leads",
@@ -75,6 +103,7 @@ export const STARTER_ROUTINES: Record<ProjectType, readonly StarterRoutine[]> = 
   ],
   academy: [
     WEEKLY_PLAN,
+    ...CEO_ROUTINES,
     {
       bot: "leads",
       name: "Weekly student leads",
