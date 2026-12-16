@@ -1,20 +1,11 @@
 // @vitest-environment jsdom
 import type { BillingStatus } from "@rakazo/contracts";
 import { Toaster } from "@rakazo/ui-web";
-import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetCreditAlertSessionForTests, useCreditAlert } from "./credit-alert";
-
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => text + part + (values[index] ?? ""), ""),
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
 
 let billing: BillingStatus | null = null;
 let billedSpace = "space-a";

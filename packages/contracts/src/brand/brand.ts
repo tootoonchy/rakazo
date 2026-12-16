@@ -182,7 +182,7 @@ export function brandText(text: string, brand: Brand = BRAND): string {
  * placeholders `[name, type, options]` whose options hold more compiled messages; only the
  * strings a person reads are touched, never a placeholder's name or type.
  */
-export function brandCompiledMessage<T>(message: T, brand: Brand = BRAND): T {
+function brandCompiledMessage<T>(message: T, brand: Brand = BRAND): T {
   if (brand.name === UPSTREAM_NAME) return message;
   if (typeof message === "string") return brandText(message, brand) as T;
   if (!Array.isArray(message)) return message;
@@ -221,7 +221,7 @@ type MobileConfig = {
 };
 
 /** The Expo account and project a brand's builds and over-the-air updates belong to. */
-export type MobileProject = { owner?: string; projectId?: string };
+type MobileProject = { owner?: string; projectId?: string };
 
 /**
  * `apps/mobile/app.json` as this brand ships it: its name, link schemes, app and extension

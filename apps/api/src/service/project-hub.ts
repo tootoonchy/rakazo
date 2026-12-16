@@ -7,7 +7,7 @@ import { runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 
 /** The system that owns the projects this server's Spaces were provisioned for. */
-export type ProjectHub = { url: string; secret: string; fetch?: typeof fetch };
+type ProjectHub = { url: string; secret: string; fetch?: typeof fetch };
 
 const TIMEOUT_MS = 10_000;
 const RECENT_COMMENTS = 5;
@@ -43,7 +43,7 @@ async function post(hub: ProjectHub, payload: unknown): Promise<void> {
 }
 
 /** What the hub is told about a ticket it created: where it stands and the last few comments. */
-export async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
+async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
   const ticket = await prisma.ticket.findFirst({
     where: { id: change.ticketId, spaceId: change.spaceId, externalId: { not: null } },
     include: {
