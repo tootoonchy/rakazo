@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { meetingTranscriptMessage } from "@rakazo/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import {
@@ -33,6 +34,53 @@ function sql(mock: ReturnType<typeof db>["mock"], call = 0) {
   return mock.$queryRaw.mock.calls[call]![0] as Prisma.Sql;
 }
 describe("local history retrieval", () => {
+  it("reads the text of a products-only message by ID", async () => {
+    const { mock, prisma } = db();
+    mock.$queryRaw.mockResolvedValue([
+      {
+        ...row(4),
+        role: "bot",
+        blocks: [
+          {
+            kind: "products",
+            items: [
+              {
+                title: "Kettle",
+                price: "$32",
+                store: "Shop",
+                images: ["https://images.example.test/photo.png"],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(await readHistory(prisma, scope, { messageId: "message-4" }))).toContain(
+      "Kettle: $32 (Shop)",
+    );
+  });
+  it("finds and lists a products-only reply by its products, without their links", async () => {
+    const blocks = [
+      {
+        kind: "products",
+        items: [
+          {
+            title: "Larkspur kettle",
+            price: "$32",
+            store: "Shop",
+            href: "https://shop.example.test/kettle",
+            images: ["https://images.example.test/photo.png"],
+          },
+        ],
+      },
+    ];
+    expect(historySearchText(blocks)).toBe("Larkspur kettle: $32 (Shop)");
+    const { mock, prisma } = db();
+    mock.$queryRaw.mockResolvedValue([{ ...row(4), role: "bot", indexed: true, blocks }]);
+    const found = await searchHistory(prisma, scope, { query: "larkspur", kinds: ["bot_replies"] });
+    expect(found.messages[0]!.text).toContain("Larkspur kettle");
+    expect(sql(mock).sql).toContain('@.kind == "steps" || @.kind == "products")');
+  });
   it.each([false, true])(
     "excludes per-bot waiting rows across search and read queries (cross-chat: %s)",
     async (crossChat) => {
@@ -61,7 +109,7 @@ describe("local history retrieval", () => {
         expect(query.sql).toContain('pending."messageId" = m.id AND pending."botId" =');
         expect(query.sql).toContain('pending."runId" IS NULL');
         expect(query.values).toContain(scope.botId);
-        expect(query.sql.includes('COALESCE(t."botId",')).toBe(crossChat);
+        expect(query.sql.includes(`COALESCE(t."botId", t."memberBotId", ?)`)).toBe(crossChat);
       }
     },
   );
@@ -581,6 +629,20 @@ describe("local history retrieval", () => {
       "No message matched these words, which does not show it never happened.",
     );
   });
+  it("continues an empty search of this chat in the user's other chats when it may", async () => {
+    const { mock, prisma } = db();
+    mock.$queryRaw.mockResolvedValue([]);
+    const granted = { ...scope, allowMyChats: true };
+    // A teammate's direct message sits in the bot's own chat, not the group it is asked in.
+    const keywords = await searchHistory(prisma, granted, { query: "secret" });
+    expect(keywords.nextSearch).toEqual({ query: "secret", limit: 8, scope: "my_chats" });
+    const listed = await searchHistory(prisma, granted, { kinds: ["bot_messages"] });
+    expect(listed.nextSearch).toEqual({ kinds: ["bot_messages"], limit: 5, scope: "my_chats" });
+    // Without the grant, or once the search already covers every chat, there is nowhere further.
+    expect((await searchHistory(prisma, scope, { query: "secret" })).nextSearch).toBeNull();
+    const everywhere = await searchHistory(prisma, granted, { query: "secret", scope: "my_chats" });
+    expect(everywhere.nextSearch).toBeNull();
+  });
   it("does not say nothing matched when the scan stopped before the end", async () => {
     const { mock, prisma } = db();
     // Indexed candidates that fail the exact word check keep the scan going until its budget ends.
@@ -675,4 +737,12 @@ describe("history search index", () => {
     const index = liveIndexExpression();
     expect(predicates).toEqual(predicates.map(() => index));
   });
+});
+
+it("exports and indexes original speech while preserving the model boundary for history reads", () => {
+  const text = meetingTranscriptMessage("A&B <notes>");
+  const blocks = [{ kind: "text", text }];
+  expect(historyMessageText(blocks)).toBe("A&B <notes>");
+  expect(historySearchText(blocks)).toContain("A&B <notes>");
+  expect(historyReadText(blocks)).toBe(text);
 });

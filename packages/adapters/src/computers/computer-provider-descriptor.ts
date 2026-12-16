@@ -7,6 +7,8 @@ import type {
 import type { ComputerProviderDescriptor, ComputerProviderField } from "@rakazo/contracts";
 import type { KubernetesSandboxOptions } from "../providers/computer/kubernetes/kubernetes-sandbox.js";
 
+export { linuxComputerBrowsers } from "@rakazo/core";
+
 export interface SandboxProviderOptions {
   hostComputerUrl?: string;
   hostComputerToken?: string;
@@ -78,6 +80,8 @@ export interface SandboxProviderOptions {
   dataDir?: string;
   /** An account's signed-in connection: resolves a current bearer token on every call. */
   accessToken?: () => Promise<string>;
+  /** Options saved in Settings: their URLs may only reach public addresses, never through a redirect. */
+  publicUrlsOnly?: boolean;
 }
 
 /** Options the process wires up itself rather than reading from a provider's settings. */
@@ -90,7 +94,8 @@ type WiredOption =
   | "referenceInUse"
   | "unreferencedMachines"
   | "dataDir"
-  | "accessToken";
+  | "accessToken"
+  | "publicUrlsOnly";
 
 export type SandboxSettingOption = Exclude<keyof SandboxProviderOptions, WiredOption>;
 

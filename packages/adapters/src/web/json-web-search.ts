@@ -2,11 +2,13 @@ import type { WebProvider } from "@rakazo/adapter-kit";
 import {
   cancelResponseBody,
   deadlineSignal,
+  parseRetryAfter,
   readResponseWithin,
   sliceWellFormed,
 } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals } from "../integrations/connector-safety.js";
+import { webProviderBusy } from "./web-fetch-fallback.js";
 import { clampMaxResults } from "./web-limits.js";
 import { isBlockedHostname } from "./web-ssrf.js";
 
@@ -48,7 +50,13 @@ export function webWithJsonSearch(
         combineSignals(request.signal, context.signal),
       );
       signal.throwIfAborted();
-      backend ??= load();
+      if (!backend) {
+        const pending = load().catch((error: unknown) => {
+          if (backend === pending) backend = undefined;
+          throw error;
+        });
+        backend = pending;
+      }
       const search = await backend;
       const hits = await search(query, maxResults, async (url, init) => {
         const response = await (options?.fetch ?? fetch)(url, {
@@ -58,7 +66,11 @@ export function webWithJsonSearch(
         });
         if (!response.ok) {
           cancelResponseBody(response);
-          throw new Error(`Web search returned HTTP ${response.status}`);
+          throw (
+            webProviderBusy(response.status, {
+              retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+            }) ?? new Error(`Web search returned HTTP ${response.status}`)
+          );
         }
         const bytes = await readResponseWithin(response, {
           maxBytes: 1024 * 1024,

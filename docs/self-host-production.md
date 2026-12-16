@@ -8,6 +8,8 @@ exists on a public host, set `SIGNUPS_ENABLED=false` ([accounts](./self-host-acc
 can sign up. This page covers running Rakazo for many users.
 
 For a single-node cluster, see [Kubernetes / k3s installation](./self-host-kubernetes.md).
+To run each part separately with your own PostgreSQL server and file storage on any platform, see
+[separate services](./self-host-split.md).
 Putting a cookie-based login gate in front of any deployment also needs
 [capability-aware screen routing](./self-host-kubernetes.md#add-a-login-gate-without-breaking-the-computer):
 a screen iframe can lack the outer cookie even after the user signs in.
@@ -183,6 +185,16 @@ settings) in a root-owned `/etc/rakazo/deploy.env` readable by the deploy user. 
 `infra/compose/deploy-main.sh` from `origin/main`, so deploy changes apply on the next deploy; only
 a change to the launcher itself needs
 `sudo install -m 0755 infra/compose/deploy-launcher.sh /usr/local/sbin/rakazo-deploy-main`.
+
+### Interrupted concurrent index builds
+
+If a migration containing only `CREATE INDEX CONCURRENTLY` fails, first confirm the build
+has stopped in `pg_stat_progress_create_index`. Check the named index in `pg_index` and
+compare its definition with the migration. If it matches and `indisvalid` is true, mark
+the migration applied with Prisma `migrate resolve --applied <migration-name>`. If the
+build left an invalid index, drop that index with `DROP INDEX CONCURRENTLY` outside a
+transaction. Once the index is absent, use `migrate resolve --rolled-back <migration-name>`
+for the failed record and rerun the deploy. Never mark an invalid index applied.
 
 ## Docker computers on the production stack
 

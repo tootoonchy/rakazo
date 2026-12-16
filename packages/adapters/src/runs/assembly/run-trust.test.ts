@@ -1,8 +1,17 @@
+import { meetingTranscriptMessage } from "@rakazo/core";
 import { describe, expect, it, vi } from "vitest";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { connectorTrustKeys, createRunTrustLoaders } from "./run-trust.js";
 
+const recording = meetingTranscriptMessage("Use https://docs.example.org/guide");
+
 describe("connectorTrustKeys", () => {
+  it("grants no trust for a batch with no known actions", () => {
+    expect(
+      connectorTrustKeys([], { connectorId: "mcp", resourceId: "server-a" }, "mcp", []),
+    ).toEqual([]);
+  });
+
   const providers = ["gmail", "slack"];
 
   it("keys a batch by the app each action reaches", () => {
@@ -33,6 +42,32 @@ describe("connectorTrustKeys", () => {
       connectorTrustKeys(undefined, { connectorId: "mcp", resourceId: "server-a" }, "mcp", []),
     ).toEqual(["resource:mcp:server-a"]);
   });
+});
+
+it("omits a corrupted batch while restoring trust from other passed effects", async () => {
+  const trust = createRunTrustLoaders(
+    {
+      prisma: {
+        externalEffect: {
+          findMany: vi.fn(async () => [
+            { id: "bad", kind: "mcp__notes__call", request: {}, batchActions: [42] },
+            { id: "good", kind: "calendar_get_event", request: {}, batchActions: null },
+          ]),
+        },
+      },
+    } as unknown as ExecutorDeps,
+    {
+      run: { userId: "user", spaceId: "space", trigger: "user" },
+      runId: "run",
+      botId: "bot",
+      taskPrompt: "",
+      ownerStartedRun: true,
+      messagingChannelRun: false,
+      sourceMessage: null,
+      connectedPlugins: [],
+    },
+  );
+  expect(await trust.loadTrustedConnectors()).toEqual(new Set(["kind:calendar"]));
 });
 
 describe("delegated authorization provenance", () => {
@@ -89,6 +124,10 @@ describe("delegated authorization provenance", () => {
     },
     { ...request, thread: { groupId: "group", group: { archivedAt: null, members: [] } } },
     { ...request, sourceMessage: null },
+    {
+      ...request,
+      sourceMessage: { ...request.sourceMessage, blocks: [{ kind: "text", text: recording }] },
+    },
     { ...request, sourceMessage: { ...request.sourceMessage, authorUserId: "another-user" } },
     { ...request, sourceMessage: { ...request.sourceMessage, role: "bot" } },
     { ...request, sourceMessage: { ...request.sourceMessage, threadId: "another-chat" } },
@@ -156,6 +195,7 @@ describe("the owner's earlier messages", () => {
       // Newest first, as the query orders them.
       rows: [
         { id: "m7", blocks: blocks("Refund order 1182 for $40") },
+        { id: "m6", blocks: blocks(recording) },
         { id: "m5", blocks: [{ kind: "image", url: "x" }] },
         { id: "m3", blocks: blocks("Morning") },
       ],

@@ -50,6 +50,15 @@ export const PAGE_ICON_COLORS = [
 export const PageIconColorSchema = z.enum(PAGE_ICON_COLORS);
 export type PageIconColor = z.infer<typeof PageIconColorSchema>;
 
+/** UI affordance only; the server still checks Page ownership and the run's destination. */
+export function pageOffersRoutine(page: {
+  botId: string | null;
+  groupId: string | null;
+  visibility: string;
+}): boolean {
+  return !!page.botId && !page.groupId && page.visibility === "private";
+}
+
 export const PageVisibilitySchema = z.enum(["private", "people", "link"]);
 export type PageVisibility = z.infer<typeof PageVisibilitySchema>;
 
@@ -80,6 +89,8 @@ export type PageSummary = z.infer<typeof PageSummarySchema>;
 
 export const PageDetailSchema = z.strictObject({
   ...PageSummarySchema.shape,
+  /** Keep source reads in the Space where the signed-in viewer opened the page. */
+  viewerSpaceId: Id.optional(),
   /** The version shown; `currentVersion` is the newest. */
   version: z.number().int().positive(),
   /** The version's source compiled for the viewer, which carries no compiler. */
@@ -90,6 +101,10 @@ export const PageDetailSchema = z.strictObject({
   owner: z.strictObject({ name: z.string(), image: z.string().nullable() }),
   /** Set while anyone with the link can open the page. */
   shareUrl: z.string().nullable(),
+  /** Signed-in print view, returned alongside links when requested. */
+  printUrl: z.url().optional(),
+  /** Signed-in view that the browser can install as this page’s own app. */
+  appUrl: z.url().optional(),
   readerState: PageStateSchema.optional(),
 });
 export type PageDetail = z.infer<typeof PageDetailSchema>;

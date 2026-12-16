@@ -6,10 +6,13 @@ import type {
   ComputerStatus,
   Group,
   Me,
+  ReorderBotsInput,
   Space,
   ThreadSnapshot,
 } from "@rakazo/contracts";
 import { reorderBotTo } from "@rakazo/core";
+import type { RosterDropTarget } from "@rakazo/core/bot-sections";
+import { resolveRosterDrop } from "@rakazo/core/bot-sections";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -40,8 +43,6 @@ import { useEventListener } from "../../../lib/use-event-listener";
 import type { ThreadState } from "../chat/use-thread-state";
 import type { useShellNavigation } from "../use-shell-navigation";
 import { firstThreadRoute } from "../use-shell-navigation";
-import type { RosterDropTarget } from "./roster-drop";
-import { resolveRosterDrop } from "./roster-drop";
 import { createRosterSignals } from "./roster-signals";
 
 type Navigation = ReturnType<typeof useShellNavigation>;
@@ -71,6 +72,18 @@ export function useSpaceRosterSeed(
 }
 
 /** The space's bots, groups, sections and spaces, refreshed while the shell is open. */
+type BotOrderMove = {
+  sourceId: string;
+  targetId: string;
+  side: "before" | "after";
+};
+
+function botOrderIds(bots: readonly Bot[]): string[] {
+  return [...bots.filter((bot) => bot.pinned), ...bots.filter((bot) => !bot.pinned)].map(
+    (bot) => bot.id,
+  );
+}
+
 export function useSpaceRoster({
   rpc,
   seed,
@@ -89,7 +102,7 @@ export function useSpaceRoster({
   const botsRef = useRef(bots);
   botsRef.current = bots;
   const botOrderEpochRef = useRef(0);
-  const pendingBotOrderRef = useRef<string[] | null>(null);
+  const pendingBotOrderRef = useRef<(ReorderBotsInput & { moves: BotOrderMove[] }) | null>(null);
   const savingBotOrderRef = useRef(false);
   const [botSections, setBotSections] = useState<BotSection[]>(seed?.botSections ?? []);
   const [spaces, setSpaces] = useState<Space[]>(seed?.spaces ?? []);
@@ -101,6 +114,8 @@ export function useSpaceRoster({
   // A failed first load falls back to the shell, whose re-reads and footer can still recover.
   const [initialLoadFailed, setInitialLoadFailed] = useState(false);
   const [bootstrapMe, setBootstrapMe] = useState<Me | null | undefined>(seed?.me);
+  const openSpaceId = useRef(bootstrapMe?.spaceId);
+  openSpaceId.current = bootstrapMe?.spaceId;
   // Set when the first load failed without a seed: roster re-reads then fetch the account too,
   // or what it decides (Labs, Billing, ...) would stay hidden until a reload.
   const meMissingRef = useRef(false);
@@ -161,10 +176,12 @@ export function useSpaceRoster({
           () => {},
         );
       }
+      // An implicit landing Space can change during a pause. Keep this chat's roster.
+      const options = { context: { spaceId: openSpaceId.current } };
       const [navigation, archived, archivedGroupList] = await Promise.all([
-        rpc.spaces.list(),
-        includeArchived ? rpc.bots.listArchived() : Promise.resolve(null),
-        includeArchived ? rpc.groups.listArchived() : Promise.resolve(null),
+        rpc.spaces.list({ avatarFiles: true, inbox: true }, options),
+        includeArchived ? rpc.bots.listArchived(undefined, options) : Promise.resolve(null),
+        includeArchived ? rpc.groups.listArchived(undefined, options) : Promise.resolve(null),
       ]);
       const { bots: list, botSections: sections, groups: groupList } = navigation.current;
       markOnce("rk:renderer:bots-response");
@@ -241,20 +258,45 @@ export function useSpaceRoster({
   const flushBotOrder = useCallback(async () => {
     if (savingBotOrderRef.current) return;
     savingBotOrderRef.current = true;
+    let repairOrder = false;
+    let acceptedBots: readonly Bot[] | undefined;
     try {
       while (pendingBotOrderRef.current) {
-        const botIds = pendingBotOrderRef.current;
+        const { moves, ...order } = pendingBotOrderRef.current;
         pendingBotOrderRef.current = null;
         try {
-          await rpc.bots.reorder({ botIds });
-        } catch {
-          // Keep a newer order queued during this failed save; only roll back
-          // when nothing else is pending.
-          if (pendingBotOrderRef.current === null) {
-            await refreshBots(false, true).catch(() => undefined);
+          if (repairOrder) {
+            // Later gestures were made over an optimistic order. Replay those gestures
+            // over the server's roster without applying the rejected order again.
+            const current = acceptedBots ?? (await rpc.spaces.list({})).current.bots;
+            const next = moves.reduce<readonly Bot[]>((bots, { sourceId, targetId, side }) => {
+              const dragged = bots.find((bot) => bot.id === sourceId);
+              const target = bots.find((bot) => bot.id === targetId);
+              if (!dragged || !target) return bots;
+              const action = resolveRosterDrop({
+                dragged,
+                target: { kind: "bot", chat: target },
+                sameList: true,
+              });
+              return action?.action === "reorder"
+                ? reorderBotTo(bots, sourceId, targetId, side)
+                : bots;
+            }, current);
+            if (next !== current)
+              await rpc.bots.reorder({
+                botIds: botOrderIds(next),
+                expectedBotIds: botOrderIds(current),
+              });
+            acceptedBots = next;
+          } else {
+            await rpc.bots.reorder(order);
           }
+        } catch {
+          repairOrder = true;
+          acceptedBots = undefined;
         }
       }
+      if (repairOrder) await refreshBots(false, true).catch(() => undefined);
     } finally {
       savingBotOrderRef.current = false;
       // A reorder may have arrived while saving=true and returned early.
@@ -273,7 +315,17 @@ export function useSpaceRoster({
       botOrderEpochRef.current += 1;
       botsRef.current = next;
       setBots(next);
-      pendingBotOrderRef.current = next.map((bot) => bot.id);
+      const pending = pendingBotOrderRef.current;
+      const side =
+        reordered.findIndex((bot) => bot.id === sourceId) <
+        reordered.findIndex((bot) => bot.id === targetId)
+          ? "before"
+          : "after";
+      pendingBotOrderRef.current = {
+        botIds: botOrderIds(next),
+        expectedBotIds: pending?.expectedBotIds ?? botOrderIds(current),
+        moves: [...(pending?.moves ?? []), { sourceId, targetId, side }],
+      };
       void flushBotOrder();
     },
     [flushBotOrder],
@@ -319,6 +371,9 @@ export function useSpaceRoster({
     refreshBots,
     reorderRosterBot,
     addCreatedBot,
+    botOrderEpochRef,
+    savingBotOrderRef,
+    pendingBotOrderRef,
   };
 }
 
@@ -426,13 +481,24 @@ export function useSpaceBootstrap({
       const { me, chat, ...lists } = state;
       const previous = queryClient.getQueryData(spaceSeedKey(userId ?? null, me.spaceId));
       if (!previous) return;
-      saveSeed(seedOnLeave(previous, { ...lists, me }, chat, snapshotRef.current), chat);
+      // A pinned search page can have the latest cursor while omitting recent messages.
+      saveSeed(
+        seedOnLeave(
+          previous,
+          { ...lists, me },
+          chat,
+          snapshotRef.current,
+          thread.pinnedAroundRef.current?.threadId,
+        ),
+        chat,
+      );
     };
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     const appliedAtStart = botsRefreshApplied.current;
+    const botOrderEpochAtStart = roster.botOrderEpochRef.current;
     void takeInitialBootstrap(botId ?? startChat?.botId, groupId)
       .then((bootstrap) => {
         // Kept for the space it belongs to, so switching back to it can paint at once.
@@ -444,7 +510,15 @@ export function useSpaceBootstrap({
         // committed (failed refreshes bump epoch but not botsRefreshApplied).
         const applyBotLists = appliedAtStart === botsRefreshApplied.current;
         if (applyBotLists) {
-          setBots(bootstrap.bots);
+          // A seeded shell shows its roster before this load answers, so the user may already
+          // have reordered it. This load was requested before that and would put the old order back.
+          if (
+            botOrderEpochAtStart === roster.botOrderEpochRef.current &&
+            !roster.savingBotOrderRef.current &&
+            roster.pendingBotOrderRef.current === null
+          ) {
+            setBots(bootstrap.bots);
+          }
           setBotSections(bootstrap.botSections);
           setArchivedBots(bootstrap.archivedBots);
           setArchivedGroups(bootstrap.archivedGroups);
@@ -525,8 +599,17 @@ export function useSpaceBootstrap({
     };
   }, []);
   // Held back like the server's signals, so neither re-reads before the first load has answered.
-  useEventListener(window, "focus", rosterSignals.changed);
-  useEventListener(document, "visibilitychange", rosterSignals.changed);
+  // Coalesce rapid focus/visibility flips within 5s so tab switching does not spam spaces.list.
+  const lastFocusRefreshRef = useRef(0);
+  const refreshOnFocus = useCallback(() => {
+    if (document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (now - lastFocusRefreshRef.current < 5_000) return;
+    lastFocusRefreshRef.current = now;
+    rosterSignals.changed();
+  }, [rosterSignals]);
+  useEventListener(window, "focus", refreshOnFocus);
+  useEventListener(document, "visibilitychange", refreshOnFocus);
   return rosterSignals;
 }
 
