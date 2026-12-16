@@ -8,6 +8,7 @@ import type {
   WorkspaceAppDescriptor,
 } from "@rakazo/contracts";
 import { MAX_SIGNED_IN_ACCOUNTS } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { accountDisplay } from "@rakazo/core";
 import {
   InputGroup,
@@ -635,7 +636,8 @@ function ShellSidebarFooter({
             : undefined
         }
         onFeedback={
-          billingEnabled !== undefined
+          // Modified by Agental: without the in-app form, feedback goes to upstream's issues and inbox.
+          billingEnabled === true || (billingEnabled !== undefined && BRAND.upstreamPromos)
             ? () => {
                 setMenuOpen(false);
                 setFeedbackOpen(true);

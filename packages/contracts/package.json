@@ -10,7 +10,6 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./chart-limits": "./src/threads/chart-limits.ts",
     "./brand": {
       "types": "./src/brand/brand.ts",
       "development": "./src/brand/brand.ts",
@@ -22,6 +21,7 @@
       "default": "./src/brand/desktop-package.ts"
     },
     "./brand-theme": "./src/brand/theme/theme.json",
+    "./chart-limits": "./src/threads/chart-limits.ts",
     "./local-settings": "./src/clients/local-settings.js",
     "./agent-import": {
       "types": "./src/integrations/agent-import.ts",

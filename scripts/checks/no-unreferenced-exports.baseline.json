@@ -580,7 +580,6 @@
   "packages/contracts/src/account/security-events.ts:SECURITY_EVENT_TYPES",
   "packages/contracts/src/account/security-events.ts:SecurityEventTypeSchema",
   "packages/contracts/src/artifacts/page-abilities.ts:PageAbilitySchema",
-  "packages/contracts/src/billing/billing.ts:ByokTierTerms",
   "packages/contracts/src/billing/billing.ts:RETIRED_MODEL_CREDIT_AMOUNTS",
   "packages/contracts/src/billing/usage.ts:PlanLimitWindowSchema",
   "packages/contracts/src/billing/usage.ts:UsageBreakdownBotSchema",

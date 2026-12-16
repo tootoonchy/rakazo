@@ -6,7 +6,7 @@ export type ProjectType = (typeof PROJECT_TYPES)[number];
 
 export const STARTER_BOT_KEYS = ["operator", "leads", "content", "ceo"] as const;
 export type StarterBotKey = (typeof STARTER_BOT_KEYS)[number];
-export type StarterBot = { key: StarterBotKey; name: string; about: string };
+type StarterBot = { key: StarterBotKey; name: string; about: string };
 
 /** How a starter bot is marked in its Space, so provisioning twice finds it. */
 export const starterSpawnKey = (key: StarterBotKey) => `service:${key}`;

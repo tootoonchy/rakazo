@@ -20,11 +20,7 @@ import {
 } from "@rakazo/core";
 import { parseScreenLeaseId } from "@rakazo/core/node/screen-lease";
 import type { PrismaClient } from "@rakazo/db";
-import {
-  computerServesBot,
-  parseComputerMode,
-  planComputerStart,
-} from "@rakazo/db";
+import { computerServesBot, parseComputerMode, planComputerStart } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { configureComputerBrowser } from "../browser/computer-browser-install.js";
 import { LocalAgentHomeStore, resolveAgentHomePath } from "../storage/home.js";

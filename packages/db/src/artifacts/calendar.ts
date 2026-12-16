@@ -6,7 +6,7 @@ import type {
   UpdateCalendarEntryInput,
 } from "@rakazo/contracts";
 import { CalendarEntryStatusSchema } from "@rakazo/contracts";
-import { calendarOccurrences, ClientError } from "@rakazo/core";
+import { ClientError, calendarOccurrences } from "@rakazo/core";
 import { safeIsSpaceOwner, visibleBotWhere } from "../bots/bot-access.js";
 import { routineActorVisibleWhere } from "../bots/member-threads.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
@@ -118,10 +118,7 @@ function createCollectionRecordsCalendarSource(prisma: PrismaClient): CalendarSo
             spaceId: query.spaceId,
             archivedAt: null,
             startsAt: { not: null, lt: query.to },
-            OR: [
-              { endsAt: { gt: query.from } },
-              { endsAt: null, startsAt: { gte: query.from } },
-            ],
+            OR: [{ endsAt: { gt: query.from } }, { endsAt: null, startsAt: { gte: query.from } }],
             collection: {
               archivedAt: null,
               ...memberVisibilityFilter(query),
@@ -195,7 +192,12 @@ function createRoutinesCalendarSource(prisma: PrismaClient): CalendarSource {
 
       const entries: CalendarEntry[] = [];
       for (const routine of routines) {
-        const occurrences = calendarOccurrences(routine, query.from, query.to, MAX_ROUTINE_OCCURRENCES);
+        const occurrences = calendarOccurrences(
+          routine,
+          query.from,
+          query.to,
+          MAX_ROUTINE_OCCURRENCES,
+        );
         for (const occ of occurrences) {
           entries.push({
             id: `routine:${occ.routineId}:${occ.startsAt.toISOString()}`,
