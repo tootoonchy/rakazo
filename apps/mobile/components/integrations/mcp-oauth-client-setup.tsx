@@ -2,6 +2,7 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useOAuthClientSignIn, useTimeout } from "@rakazo/chat-ui/hooks";
 import type { McpServer, RpcInput } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { QueryKey } from "@tanstack/react-query";
@@ -120,20 +121,23 @@ export function McpOAuthClientSetup({
           />
         </Pressable>
       ) : null}
-      <Pressable
-        accessibilityRole="link"
-        hitSlop={8}
-        onPress={() => void openExternalUrl(MCP_OAUTH_CLIENT_GUIDE_URL)}
-        style={styles.helpLink}
-      >
-        <Text style={styles.linkText}>{t`Setup guide`}</Text>
-        <NativeSymbol
-          android="open-outline"
-          color={mobileTokens().link}
-          ios="arrow.up.right"
-          size={12}
-        />
-      </Pressable>
+      {/* Modified by Agental: upstream's own docs and changelog links show only under the upstream identity. */}
+      {BRAND.upstreamPromos ? (
+        <Pressable
+          accessibilityRole="link"
+          hitSlop={8}
+          onPress={() => void openExternalUrl(MCP_OAUTH_CLIENT_GUIDE_URL)}
+          style={styles.helpLink}
+        >
+          <Text style={styles.linkText}>{t`Setup guide`}</Text>
+          <NativeSymbol
+            android="open-outline"
+            color={mobileTokens().link}
+            ios="arrow.up.right"
+            size={12}
+          />
+        </Pressable>
+      ) : null}
 
       <TextInput
         accessibilityLabel={t`Client ID`}

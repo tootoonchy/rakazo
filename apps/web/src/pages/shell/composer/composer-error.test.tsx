@@ -7,12 +7,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ComposerError } from "./composer-error";
 
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => text + part + (values[index] ?? ""), ""),
-  }),
-}));
 vi.mock("@rakazo/i18n/run-error", () => ({ translateRunError: (text: string) => text }));
 
 let billing: BillingStatus | null = null;

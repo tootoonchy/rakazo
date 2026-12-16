@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useOAuthClientSignIn } from "@rakazo/chat-ui/hooks";
 import type { McpServer, RpcInput } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { McpOAuthIssuerHint } from "@rakazo/core";
 import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@rakazo/core";
 import { Button, Field, FieldLabel, FormActions, Input } from "@rakazo/ui-web";
@@ -215,10 +216,13 @@ export function McpOAuthClientLinks({ hint }: { hint: McpOAuthIssuerHint | undef
           <ArrowUpRight className="size-3.5" aria-hidden="true" />
         </a>
       ) : null}
-      <a href={MCP_OAUTH_CLIENT_GUIDE_URL} target="_blank" rel="noreferrer" className={linkClass}>
-        <Trans>Setup guide</Trans>
-        <ArrowUpRight className="size-3.5" aria-hidden="true" />
-      </a>
+      {/* Modified by Agental: upstream's own docs and changelog links show only under the upstream identity. */}
+      {BRAND.upstreamPromos ? (
+        <a href={MCP_OAUTH_CLIENT_GUIDE_URL} target="_blank" rel="noreferrer" className={linkClass}>
+          <Trans>Setup guide</Trans>
+          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+        </a>
+      ) : null}
     </div>
   );
 }

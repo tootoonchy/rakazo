@@ -12,7 +12,16 @@ import {
   signupRequiresEmailVerification,
   suggestEmailCorrection,
 } from "@rakazo/core";
-import { BrandMark, Button, Field, FieldGroup, FieldLabel, Input, Label, LogoAvatar } from "@rakazo/ui-web";
+import {
+  BrandMark,
+  Button,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  Input,
+  Label,
+  LogoAvatar,
+} from "@rakazo/ui-web";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -37,6 +46,7 @@ import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { clearSpaceSelection } from "../../lib/query/rpc";
 import { authErrorText, credentialIssueText } from "../../lib/query/user-error";
 import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
+import { SetupLinkHelp } from "./SetupLinkHelp";
 
 const fieldClass = "mt-2";
 export const submitClass = "mt-3 w-full";
@@ -496,12 +506,7 @@ export function AuthPage({
                 <Trans>Open the setup link from your server.</Trans>
               </p>
             )}
-            <a
-              className="text-body text-muted-foreground underline"
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host-accounts.md#first-account-setup-link"
-            >
-              <Trans>Get a setup link</Trans>
-            </a>
+            <SetupLinkHelp />
           </>
         )}
       </AuthFrame>
