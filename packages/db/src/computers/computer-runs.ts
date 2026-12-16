@@ -16,7 +16,8 @@ import type { PrismaClient } from "../database/client.js";
  * A `gone` or `reconciled` end, noticed only later, is the run's `lastSeenAt` when there is one,
  * else when it was noticed.
  */
-type ComputerRunEnd =
+// Modified by Agental: exported for computer-credits.ts, which charges a run as it ends.
+export type ComputerRunEnd =
   | "stopped"
   | "idle"
   | "active_limit"
@@ -118,8 +119,9 @@ export async function recordComputerRunEnd(
   prisma: PrismaClient,
   computer: { id: string; runningSince?: Date | null },
   reason: ComputerRunEnd,
+  endedAt = new Date(),
 ): Promise<void> {
-  await closeComputerRun(prisma, computer, reason);
+  await closeComputerRun(prisma, computer, reason, endedAt);
   // Modified by Agental: time since the last charge is taken from credits as the run ends.
   await chargeEndedComputerRuns(prisma, computer.id);
 }

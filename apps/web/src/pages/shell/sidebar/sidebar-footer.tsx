@@ -351,24 +351,24 @@ export function SidebarFooter({
             {/* Modified by Agental: upstream's docs and changelog links are its own promos. */}
             {BRAND.upstreamPromos ? (
               <>
-              <a
-                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
-                <Trans>Docs</Trans>
-              </a>
-              <a
-                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href={CHANGELOG_URL}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <History className="text-muted-foreground" strokeWidth={1.75} />
-                <Trans>Changelog</Trans>
-              </a>
+                <a
+                  className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                  href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
+                  <Trans>Docs</Trans>
+                </a>
+                <a
+                  className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                  href={CHANGELOG_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <History className="text-muted-foreground" strokeWidth={1.75} />
+                  <Trans>Changelog</Trans>
+                </a>
               </>
             ) : (
               <OpenSourceLicenses />

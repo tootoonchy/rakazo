@@ -130,8 +130,12 @@ const catalogOutputPrices = new Map<string, number>();
  * price it: the approved offering's tariff, or else the registry's highest tier.
  */
 export function creditsOutputPriceUsd(entry: { provider: string; id: string }): number | undefined {
-  if (modelCreditOfferings())
-    return approvedModelCreditOffering(entry.provider, entry.id)?.price.output;
+  if (modelCreditOfferings()) {
+    const offering = approvedModelCreditOffering(entry.provider, entry.id);
+    if (!offering) return undefined;
+    // An offering without a tariff is charged at the provider's regular price.
+    if (offering.price) return offering.price.output;
+  }
   listPiCatalog();
   return catalogOutputPrices.get(`${canonicalPiProviderId(entry.provider)}:${entry.id}`);
 }

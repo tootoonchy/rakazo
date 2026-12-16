@@ -1,5 +1,6 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { BRAND } from "@rakazo/contracts/brand";
 import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@rakazo/core";
 import { native } from "../../lib/native/native";
 import { openExternalUrl } from "../../lib/platform/open-url";
@@ -69,21 +70,24 @@ export function McpOAuthClientGroup({
           onPress={() => void openExternalUrl(issuerHint.helpUrl)}
         />
       ) : null}
-      <SettingsRow
-        key="client-guide"
-        accessibilityRole="link"
-        title={t`Setup guide`}
-        tinted
-        trailing={
-          <NativeSymbol
-            ios="arrow.up.right"
-            android="open-outline"
-            color={native.tertiaryLabel}
-            size={15}
-          />
-        }
-        onPress={() => void openExternalUrl(MCP_OAUTH_CLIENT_GUIDE_URL)}
-      />
+      {/* Modified by Agental: upstream's own docs and changelog links show only under the upstream identity. */}
+      {BRAND.upstreamPromos ? (
+        <SettingsRow
+          key="client-guide"
+          accessibilityRole="link"
+          title={t`Setup guide`}
+          tinted
+          trailing={
+            <NativeSymbol
+              ios="arrow.up.right"
+              android="open-outline"
+              color={native.tertiaryLabel}
+              size={15}
+            />
+          }
+          onPress={() => void openExternalUrl(MCP_OAUTH_CLIENT_GUIDE_URL)}
+        />
+      ) : null}
       <SettingsInputRow
         key="client-id"
         accessibilityLabel={t`OAuth client ID (optional)`}

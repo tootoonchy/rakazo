@@ -16,6 +16,7 @@ import {
   planWindowRemainingPercent,
   SUPPORT_EMAIL,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { accountDisplay, formatCompactCount } from "@rakazo/core";
 import { formatResetWait } from "@rakazo/i18n/billing";
 import type { Href } from "expo-router";
@@ -607,13 +608,17 @@ export default function Account() {
         ) : null}
 
         <SettingsGroup>
-          <SettingsRow
-            accessibilityRole="button"
-            leading={icon({ ios: "clock.arrow.circlepath", android: "time-outline" })}
-            title={t`Changelog`}
-            onPress={() => void openExternalUrl(CHANGELOG_URL)}
-          />
-          {me ? (
+          {/* Modified by Agental: upstream's own docs and changelog links show only under the upstream identity. */}
+          {BRAND.upstreamPromos ? (
+            <SettingsRow
+              accessibilityRole="button"
+              leading={icon({ ios: "clock.arrow.circlepath", android: "time-outline" })}
+              title={t`Changelog`}
+              onPress={() => void openExternalUrl(CHANGELOG_URL)}
+            />
+          ) : null}
+          {/* Modified by Agental: without the in-app form, feedback goes to upstream's issues and inbox. */}
+          {me && (me.billingEnabled || BRAND.upstreamPromos) ? (
             <SettingsRow
               accessibilityRole="button"
               chevron={me.billingEnabled ? "right" : undefined}
@@ -642,7 +647,7 @@ export default function Account() {
               }}
             />
           ) : null}
-          {selfHosted() ? (
+          {selfHosted() && BRAND.upstreamPromos ? (
             <SettingsRow
               accessibilityRole="button"
               leading={icon({ ios: "heart", android: "heart-outline" })}
