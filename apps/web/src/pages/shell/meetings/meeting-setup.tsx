@@ -8,15 +8,17 @@ export function MeetingSetup({ reason }: { reason: Parameters<typeof meetingSetu
     <section className="space-y-1 not-first:border-t not-first:pt-4">
       <SectionHeading variant="title">{title}</SectionHeading>
       <p className="text-body-sm text-muted-foreground">
-        {description}{" "}
-        <a
-          className="text-foreground underline underline-offset-2"
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Trans>Setup guide</Trans>
-        </a>
+        {description} {/* Modified by Agental: a brand has no public setup guide. */}
+        {url ? (
+          <a
+            className="text-foreground underline underline-offset-2"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Trans>Setup guide</Trans>
+          </a>
+        ) : null}
       </p>
     </section>
   );
