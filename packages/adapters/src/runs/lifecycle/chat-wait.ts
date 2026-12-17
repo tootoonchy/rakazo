@@ -1,20 +1,22 @@
 import {
   APP_CONNECTION_FOLLOW_UP_NONCE_PREFIX,
+  CHAT_WAITING_RUN_TRIGGERS,
   isAppConnectionFollowUp,
+  PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
 } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import { HOLDS_CHAT, handQueuedRunToWorkingRun } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { dueRoutineHandoverPrompt } from "../../routines/routine-conversation.prompt.js";
-import { ROUTINE_WATCH_NOTE_START } from "../../routines/routine-watch.prompt.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { wakeRun } from "../wakeups/wake-run.js";
+import { routineHandoverInstructions } from "./routine-skills.js";
 
 /** How long a run waits for its busy chat before it looks again, or a scheduled task hands over. */
 export const CHAT_WAIT_MS = 5 * 60_000;
 
-const CHAT_WAITING_TRIGGERS: readonly string[] = ["routine", "bot_message"];
+const CHAT_WAITING_TRIGGERS: readonly string[] = CHAT_WAITING_RUN_TRIGGERS;
 
 interface ChatWaitingRun {
   id: string;
@@ -34,6 +36,12 @@ function waitsForChat(run: Pick<ChatWaitingRun, "trigger" | "clientNonce">) {
   return CHAT_WAITING_TRIGGERS.includes(run.trigger) || isAppConnectionFollowUp(run);
 }
 
+export function isWaitingForFirstChatTurn(
+  run: Pick<ChatWaitingRun, "trigger" | "clientNonce" | "startedAt">,
+) {
+  return !run.startedAt && waitsForChat(run);
+}
+
 /**
  * A scheduled task, a message from another bot or an app connection follow-up waits for its chat, so
  * their messages never mix and it reads what that run did instead of doing the same work at the
@@ -43,16 +51,28 @@ function waitsForChat(run: Pick<ChatWaitingRun, "trigger" | "clientNonce">) {
  * in the chat.
  */
 export function claimWaitsForChat(
-  run: Pick<ChatWaitingRun, "id" | "botId" | "trigger" | "clientNonce" | "startedAt" | "createdAt">,
+  run: Pick<ChatWaitingRun, "id" | "botId" | "trigger" | "createdAt">,
   now: Date,
 ): Prisma.RunWhereInput {
-  if (!waitsForChat(run) || run.startedAt) return {};
   const chatFree: Prisma.RunWhereInput = { thread: { runs: { none: busyRunWhere(run, now) } } };
   if (run.trigger !== "routine") return chatFree;
   return { OR: [{ routine: { is: { inChat: false } } }, chatFree] };
 }
 
-/** Another run in the chat is under way, or queued ahead of this one and due. */
+/** A person's turn that never waits for its chat, so a chat-waiting run must not start first. */
+const PERSON_TURN: Prisma.RunWhereInput = {
+  trigger: { in: [...PERSON_RUN_TRIGGERS] },
+  OR: [
+    { trigger: { not: "follow_up" } },
+    { clientNonce: null },
+    { NOT: { clientNonce: { startsWith: APP_CONNECTION_FOLLOW_UP_NONCE_PREFIX } } },
+  ],
+};
+
+/**
+ * Another run in the chat is under way, or due and ahead of this one: queued earlier, or a
+ * person's turn, since someone waiting for an answer goes before work queued for the bot.
+ */
 function busyRunWhere(
   run: Pick<ChatWaitingRun, "id" | "botId" | "createdAt">,
   now: Date,
@@ -69,6 +89,7 @@ function busyRunWhere(
         OR: [
           { createdAt: { lt: run.createdAt } },
           { createdAt: run.createdAt, id: { lt: run.id } },
+          PERSON_TURN,
         ],
         AND: [{ OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] }],
       },
@@ -103,17 +124,21 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
   if (run.trigger === "routine" && now >= waitEnds) {
     const task = await deps.prisma.task.findUnique({
       where: { id: run.taskId },
-      select: { prompt: true },
+      select: {
+        prompt: true,
+        spaceId: true,
+        userId: true,
+        routinePromptPluginFree: true,
+        routinePromptSnapshot: true,
+      },
     });
-    // A task queued while its routine watched still quotes what the watch read, even once the
-    // routine stops watching.
-    const handed =
-      task && !task.prompt.includes(ROUTINE_WATCH_NOTE_START)
-        ? await handQueuedRunToWorkingRun(deps.prisma, {
-            runId: run.id,
-            text: dueRoutineHandoverPrompt(run.routine?.name ?? null, task.prompt),
-          })
-        : null;
+    const prompt = task && (await routineHandoverInstructions(deps.prisma, task));
+    const handed = prompt
+      ? await handQueuedRunToWorkingRun(deps.prisma, {
+          runId: run.id,
+          text: dueRoutineHandoverPrompt(run.routine?.name ?? null, prompt),
+        })
+      : null;
     if (handed) {
       getLogger().info("routine.handed_to_working_run", {
         "run.id": run.id,

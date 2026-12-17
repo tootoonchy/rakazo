@@ -1,14 +1,20 @@
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { Context, Message } from "@earendil-works/pi-ai";
+import type { Context, JsonValue, Message } from "@earendil-works/pi-ai";
 import type { AgentRunModel } from "@rakazo/adapter-kit";
-import type { ComputerModeCheckpoint, TurnCheckpoint } from "../../runs/turn/turn-checkpoint.js";
+import { isAnsweredOnResumeCall } from "../../runs/turn/answered-on-resume.js";
+import type {
+  ComputerModeCheckpoint,
+  TurnCheckpoint,
+  TurnModelSelection,
+} from "../../runs/turn/turn-checkpoint.js";
 import {
   serializeTurnCheckpoint,
   unresolvedTurnCheckpointCalls,
 } from "../../runs/turn/turn-checkpoint.js";
-import { computerSelection } from "./tools/pi-runtime-computer-mode.js";
-
-export const ANSWERED_ON_RESUME = new Set(["ask_user", "request_takeover"]);
+import { USE_TOOL } from "../../tools/builtin.tool-definition.js";
+import { HISTORY_ASSISTANT, NO_USAGE } from "./pi-runtime-history.js";
+import { interruptedScript } from "./tools/code-mode/code-mode.tool-definition.js";
+import { turnModelSelection } from "./tools/pi-runtime-computer-mode.js";
 
 export interface TurnStopState {
   pausePending: boolean;
@@ -39,14 +45,24 @@ export function shouldRecordFinishedToolCall(
   );
 }
 
+export interface RoutineReplay {
+  id: string;
+  start: Message[];
+  offered: ReadonlySet<string>;
+  completed: { name: string; failed: boolean }[];
+  pending?: { name: string; arguments: Record<string, JsonValue> };
+}
+
 export function buildTurnCheckpoint(input: {
   sentContext?: { context: Context; sourceLength: number };
   stateMessages: readonly AgentMessage[];
+  routineReplay?: RoutineReplay;
   restoringCalls: boolean;
   tools: readonly AgentTool[];
   pendingToolCallId: string;
   toolCallCount: number;
   computerMode?: ComputerModeCheckpoint;
+  backupModel?: TurnModelSelection;
   mainModelConfig: AgentRunModel;
   provider: string;
   modelId: string;
@@ -60,6 +76,42 @@ export function buildTurnCheckpoint(input: {
         ...input.stateMessages.slice(input.sentContext.sourceLength),
       ]
     : [...input.stateMessages];
+  const replay = input.routineReplay;
+  if (replay?.pending) {
+    // The VM cannot resume. Close the script and leave only its child unresolved,
+    // with the same execution identity that owns the approval.
+    const call = replay.pending;
+    const direct = replay.offered.has(call.name);
+    const timestamp = Date.now();
+    messages.push(
+      ...replay.start,
+      {
+        role: "toolResult",
+        toolCallId: replay.id,
+        toolName: "code_mode",
+        isError: true,
+        timestamp,
+        content: [
+          { type: "text", text: `${interruptedScript}\n${JSON.stringify(replay.completed)}` },
+        ],
+      },
+      {
+        role: "assistant",
+        ...HISTORY_ASSISTANT,
+        usage: NO_USAGE,
+        stopReason: "toolUse",
+        timestamp,
+        content: [
+          {
+            type: "toolCall",
+            id: input.pendingToolCallId,
+            name: direct ? call.name : USE_TOOL,
+            arguments: direct ? call.arguments : call,
+          },
+        ],
+      },
+    );
+  }
   const assistant = messages.findLast((message) => message.role === "assistant");
   const sequential =
     input.restoringCalls ||
@@ -77,7 +129,7 @@ export function buildTurnCheckpoint(input: {
       (call) =>
         call.type === "toolCall" &&
         call.id === input.pendingToolCallId &&
-        ANSWERED_ON_RESUME.has(call.name),
+        isAnsweredOnResumeCall(call),
     );
   const toolCallCount = input.toolCallCount + (answeredOnResume ? 1 : 0);
   return {
@@ -86,10 +138,11 @@ export function buildTurnCheckpoint(input: {
       ? {
           computerMode: {
             ...input.computerMode,
-            main: computerSelection(input.mainModelConfig),
+            main: turnModelSelection(input.mainModelConfig),
           },
         }
       : {}),
+    ...(input.backupModel && { backupModel: input.backupModel }),
     provider: input.provider,
     model: input.modelId,
     systemPrompt: input.systemPrompt,

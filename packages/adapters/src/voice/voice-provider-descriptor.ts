@@ -26,12 +26,16 @@ export interface VoiceProviderDefinition {
   listed?(options: VoiceProviderOptions): boolean;
   /** The connection can route synthesis and recognition to operator-specified servers. */
   customEndpoints?: boolean;
+  /** True when changing the speech model changes which voices are available. */
+  modelScopedVoices?: boolean;
   /** Reuse dispatch credential validation before advertising a deployment connection. */
   validateConnection?(connection: VoiceConnectionFields, options: VoiceProviderOptions): void;
   /** A fixed synthesis model when the endpoint has no model selector. */
   synthesisModel?: string;
   /** A fixed recognition model when the deployment supports one model. */
   transcriptionModel?: string;
+  /** An explicit endpoint used by this credential instead of the provider's default. */
+  endpoint?(credential: string, operation: "synthesize" | "transcribe"): string | undefined;
   /** The unit this transcription model reliably reports and a deployment policy can price. */
   transcriptionUsageUnit?(model: string): VoiceUsage["unit"] | undefined;
   create(options: VoiceProviderOptions): VoiceProvider;

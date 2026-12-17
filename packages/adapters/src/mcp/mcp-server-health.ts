@@ -37,6 +37,7 @@ export type McpServerHealthUpdate = {
   status: McpServerHealth["status"];
   message?: string | null;
   toolCount?: number | null;
+  observedAt?: Date;
 };
 
 /**
@@ -47,12 +48,12 @@ export async function writeMcpServerHealth(
   prisma: Pick<PrismaClient, "mcpServer">,
   where: Prisma.McpServerWhereInput & { id: string },
   update: McpServerHealthUpdate,
-  observedAt?: Date,
-): Promise<void> {
+  observedAt = update.observedAt,
+): Promise<boolean> {
   // updateMany so a server deleted mid-probe is a silent no-op. Only health columns are
   // written: `revision` stays put (a bump evicts live sessions). `updatedAt` is touched by
   // Prisma's @updatedAt, but nothing orders or version-checks on it (it is display-only).
-  await prisma.mcpServer.updateMany({
+  const result = await prisma.mcpServer.updateMany({
     where: observedAt
       ? {
           AND: [
@@ -71,6 +72,7 @@ export async function writeMcpServerHealth(
       healthCheckedAt: observedAt ?? new Date(),
     },
   });
+  return result.count > 0;
 }
 
 /**
@@ -84,31 +86,37 @@ export async function recordMcpServerHealth(
   /** Only record it while the server still has this revision, so a result about old
    * settings never replaces one about the current settings. */
   revision?: number,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const where = { id: serverId, ...(revision === undefined ? {} : { revision }) };
-    await writeMcpServerHealth(prisma, where, update);
+    return await writeMcpServerHealth(prisma, where, update);
   } catch (error) {
     getLogger().error("mcp server health write failed", error, { "mcp.server.id": serverId });
+    return false;
   }
 }
 
-export function mcpServerHealthDto(row: {
-  healthStatus: string;
-  healthMessage: string | null;
-  healthToolCount: number | null;
-  healthCheckedAt: Date | null;
-}): McpServerHealth {
+export function mcpServerHealthDto(
+  row: {
+    healthStatus: string;
+    healthMessage: string | null;
+    healthToolCount: number | null;
+    healthCheckedAt: Date | null;
+  },
+  /** An operator default client can supply the client, so a recorded "needs a client" is out of date. */
+  defaultClient = false,
+): McpServerHealth {
   const status = (["unknown", "installing", "ok", "error"] as const).find(
     (value) => value === row.healthStatus,
   );
+  const needsClient =
+    status === "error" && row.healthMessage?.includes(MCP_DYNAMIC_REGISTRATION_UNSUPPORTED);
+  if (needsClient && defaultClient)
+    return { status: "unknown", message: null, code: null, toolCount: null, checkedAt: null };
   return {
     status: status ?? "unknown",
     message: row.healthMessage ?? null,
-    code:
-      status === "error" && row.healthMessage?.includes(MCP_DYNAMIC_REGISTRATION_UNSUPPORTED)
-        ? MCP_OAUTH_CLIENT_REQUIRED
-        : null,
+    code: needsClient ? MCP_OAUTH_CLIENT_REQUIRED : null,
     toolCount: row.healthToolCount ?? null,
     checkedAt: row.healthCheckedAt?.toISOString() ?? null,
   };
