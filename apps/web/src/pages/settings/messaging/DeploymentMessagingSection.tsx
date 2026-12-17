@@ -4,6 +4,7 @@ import type {
   DeploymentMessagingProvider,
   MessagingStatus,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { fetchFresh } from "@rakazo/core/query";
 import {
   Button,
@@ -51,14 +52,17 @@ export function DeploymentMessagingSection({
       <p className="mt-1 text-body">{status.setupApps.join(", ")}</p>
       <p className="mt-1 text-body-sm text-muted-foreground">
         <Trans>Ask your server operator to enable these apps.</Trans>{" "}
-        <a
-          className="underline underline-offset-2"
-          href="https://github.com/elie222/rakazo/blob/main/docs/self-host-integrations.md#messaging-apps"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Trans>Self-hosted setup</Trans>
-        </a>
+        {/* Modified by Agental: upstream's guide is linked only under the upstream identity. */}
+        {BRAND.upstreamPromos ? (
+          <a
+            className="underline underline-offset-2"
+            href="https://github.com/elie222/rakazo/blob/main/docs/self-host-integrations.md#messaging-apps"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Trans>Self-hosted setup</Trans>
+          </a>
+        ) : null}
       </p>
     </section>
   );
