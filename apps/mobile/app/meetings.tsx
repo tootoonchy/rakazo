@@ -255,11 +255,14 @@ function MeetingSetup({ reason }: { reason: Parameters<typeof meetingSetup>[0] }
   const { title, description, url } = meetingSetup(reason);
   return (
     <SettingsGroup label={title} footer={description}>
-      <SettingsRow
-        title={t`Setup guide`}
-        accessibilityRole="link"
-        onPress={() => void openExternalUrl(url)}
-      />
+      {/* Modified by Agental: a brand has no public setup guide. */}
+      {url ? (
+        <SettingsRow
+          title={t`Setup guide`}
+          accessibilityRole="link"
+          onPress={() => void openExternalUrl(url)}
+        />
+      ) : null}
     </SettingsGroup>
   );
 }

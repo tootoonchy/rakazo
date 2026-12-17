@@ -1,5 +1,6 @@
 import { i18n } from "@lingui/core";
 import type { Bot, MeetingPlatform, MeetingStatus } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { MeetingCalendarAction } from "@rakazo/core";
 import { meetingPlatformNames } from "@rakazo/core";
 import {
@@ -19,14 +20,15 @@ export function meetingLinkNotice() {
 }
 
 export function meetingSetup(reason: "provider" | "space" | "calendar" | undefined) {
-  const guide = "https://rakazo.com/docs/self-host-meetings/";
+  // Modified by Agental: upstream's setup guide is linked only under the upstream identity.
+  const guide = BRAND.upstreamPromos ? "https://rakazo.com/docs/self-host-meetings/" : null;
   if (reason === "calendar") {
     return {
       title: i18n._({ id: "Auto-join calendar meetings" }),
       description: i18n._({
         id: "Set up calendar access so your bot can join upcoming meetings automatically.",
       }),
-      url: `${guide}#schedule-calendar-meetings`,
+      url: guide && `${guide}#schedule-calendar-meetings`,
     };
   }
   return {
@@ -41,7 +43,7 @@ export function meetingSetup(reason: "provider" | "space" | "calendar" | undefin
               id: "Connect a meeting provider on the server to join Google Meet, Zoom or Microsoft Teams calls.",
             })
           : i18n._({ id: "Joining meetings by link is off for this Space." }),
-    url: `${guide}#configure-a-deployment`,
+    url: guide && `${guide}#configure-a-deployment`,
   };
 }
 
