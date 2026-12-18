@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Me } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { serverAdminCopy } from "@rakazo/i18n/server-admin";
 import { Button, buttonVariants, useCopyText } from "@rakazo/ui-web";
 import { useState } from "react";
@@ -18,7 +19,8 @@ export function ServerAdminRow({
   const [copied, copy] = useCopyText();
   const info = serverAdminCopy(setup, email);
   const label = <span data-setting-label={t`Server admin`}>{info.title}</span>;
-  const guide = (
+  // Modified by Agental: upstream's guide is linked only under the upstream identity.
+  const guide = BRAND.upstreamPromos ? (
     <a
       className="text-body-sm underline underline-offset-2"
       href="https://github.com/elie222/rakazo/blob/main/docs/self-host-accounts.md#server-admin-setup"
@@ -27,7 +29,7 @@ export function ServerAdminRow({
     >
       <Trans>Setup guide</Trans>
     </a>
-  );
+  ) : null;
   if (!info.command)
     return (
       <SettingsRow
