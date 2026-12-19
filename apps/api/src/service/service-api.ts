@@ -76,7 +76,13 @@ const TICKET_PREFIX = "AGT";
 
 export type ServiceApiDeps = {
   prisma: PrismaClient;
+  /** The default hub's secret (the first project hub, agental.com). Also signs sign-in links. */
   secret: string;
+  /**
+   * More hubs on the same deployment, each with its own secret. A hub only ever reaches the
+   * Spaces it provisioned: their organization slugs carry the hub's prefix.
+   */
+  hubs?: { id: string; secret: string; projectTools?: { url: string; secret: string } }[];
   /** The auth server's public address, where a sign-in link is opened. */
   authUrl: string;
   createBot: (
@@ -172,7 +178,25 @@ const MemoryInput = z.object({
   content: z.string().min(1).max(60_000),
 });
 
-const projectSlug = (id: string) => `project-${id.toLowerCase()}`;
+/** The hub a call came from: its slug prefix and its tools for bots. */
+type Hub = { prefix: string; projectTools?: { url: string; secret: string } };
+/** The default hub's Spaces are "project-<id>"; another hub's are "hub-<hub>-project-<id>". */
+export const hubPrefix = (hubId?: string) => (hubId ? `hub-${hubId}-project-` : "project-");
+const projectSlug = (hub: Hub, id: string) => `${hub.prefix}${id.toLowerCase()}`;
+
+/**
+ * Refuses a Space that another hub provisioned, as if it did not exist. Another hub reaches only
+ * its own "hub-<hub>-project-" Spaces; the default hub keeps the reach it always had, minus those.
+ */
+async function assertHubSpace(prisma: PrismaClient, hub: Hub, spaceId: string) {
+  const org = await prisma.organization.findUnique({
+    where: { id: spaceId },
+    select: { slug: true },
+  });
+  const slug = org?.slug ?? "";
+  const owned = hub.prefix === hubPrefix() ? !slug.startsWith("hub-") : slug.startsWith(hub.prefix);
+  if (!org || !owned) throw new ServiceError(404, "space_not_found");
+}
 const newId = () => randomBytes(16).toString("hex");
 
 /** The Space's owner, as the actor work in the Space is done for. */
@@ -214,7 +238,7 @@ function signInUrl(
   return `${deps.authUrl}/api/auth${SERVICE_SIGN_IN_PATH}?token=${encodeURIComponent(token)}`;
 }
 
-async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionInput>) {
+async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionInput>, hub: Hub) {
   const { prisma } = deps;
   const user =
     (await prisma.user.findFirst({ where: { email: input.email }, select: { id: true } })) ??
@@ -228,7 +252,7 @@ async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionIn
       },
       select: { id: true },
     }));
-  const slug = projectSlug(input.external_project_id);
+  const slug = projectSlug(hub, input.external_project_id);
   const existing = await prisma.organization.findUnique({ where: { slug }, select: { id: true } });
   const spaceId = await createOrganizationWithDefaultSpace(prisma, {
     userId: user.id,
@@ -268,7 +292,7 @@ async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionIn
 
   await describeProject(prisma, { ...input, space_id: spaceId });
   await seedRoutines(prisma, actor, input.project_type, bots);
-  await connectProjectTools(deps, actor, input.external_project_id, Object.values(bots));
+  await connectProjectTools(deps, hub, actor, input.external_project_id, Object.values(bots));
   return {
     space_id: spaceId,
     user_id: user.id,
@@ -307,12 +331,14 @@ async function describeProject(
  */
 async function connectProjectTools(
   deps: ServiceApiDeps,
+  hub: Hub,
   actor: Actor,
   projectId: string,
   botIds: string[],
 ) {
-  const tools = deps.projectTools;
-  if (!tools) return;
+  const hubTools = hub.projectTools;
+  if (!hubTools || !deps.projectTools) return;
+  const tools = { ...deps.projectTools, ...hubTools };
   const { prisma } = deps;
   const where = { spaceId: actor.spaceId, userId: actor.userId, slug: PROJECT_TOOLS_SLUG };
   let server = await prisma.mcpServer.findFirst({ where, select: { id: true } });
@@ -443,7 +469,7 @@ async function writeMemory(deps: ServiceApiDeps, input: z.infer<typeof MemoryInp
  * entry's own receipt. Paid services record a customer price, not a cost, so only what was taken
  * for them is reported.
  */
-async function usageReport(prisma: PrismaClient, month: string) {
+async function usageReport(prisma: PrismaClient, month: string, hub: Hub) {
   const from = new Date(`${month}-01T00:00:00.000Z`);
   const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
   const rows = await prisma.$queryRaw<
@@ -477,11 +503,11 @@ async function usageReport(prisma: PrismaClient, month: string) {
       (SELECT SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
         WHERE e."organizationId" = o.id AND e.source LIKE 'purchase:%'
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS paid
-    FROM organization o WHERE o.slug LIKE 'project-%' ORDER BY o.slug`;
+    FROM organization o WHERE starts_with(o.slug, ${hub.prefix}) ORDER BY o.slug`;
   return {
     month,
     projects: rows.map((row) => ({
-      external_project_id: row.slug.slice("project-".length),
+      external_project_id: row.slug.slice(hub.prefix.length),
       name: row.name,
       cost_usd: row.cost ?? 0,
       charged_usd: row.charged ?? 0,
@@ -569,11 +595,30 @@ async function signInLink(deps: ServiceApiDeps, input: z.infer<typeof SignInLink
 }
 
 export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
-  /** Checks the bearer secret, reads a bounded JSON body, and runs the work outside any tenant. */
+  const defaultTools = deps.projectTools?.url
+    ? { url: deps.projectTools.url, secret: deps.projectTools.secret }
+    : undefined;
+  const hubs: { secret: string; hub: Hub }[] = [
+    {
+      secret: deps.secret,
+      hub: { prefix: hubPrefix(), ...(defaultTools ? { projectTools: defaultTools } : {}) },
+    },
+    ...(deps.hubs ?? []).map((h) => ({
+      secret: h.secret,
+      hub: { prefix: hubPrefix(h.id), ...(h.projectTools ? { projectTools: h.projectTools } : {}) },
+    })),
+  ];
+  /**
+   * Checks the bearer secret (which picks the hub), reads a bounded JSON body, refuses a Space of
+   * another hub, and runs the work outside any tenant.
+   */
   const handle =
-    <S extends z.ZodType>(schema: S, work: (input: z.infer<S>) => Promise<unknown>) =>
+    <S extends z.ZodType>(schema: S, work: (input: z.infer<S>, hub: Hub) => Promise<unknown>) =>
     async (c: Context) => {
-      if (!hasValidBearerToken(c.req.header("authorization"), deps.secret)) {
+      const hub = hubs.find((h) =>
+        hasValidBearerToken(c.req.header("authorization"), h.secret),
+      )?.hub;
+      if (!hub) {
         return c.json({ error: "unauthorized" }, 401);
       }
       const text = c.req.method === "GET" ? JSON.stringify(c.req.query()) : await c.req.text();
@@ -592,7 +637,14 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
         );
       }
       try {
-        return c.json(await runAsSystem("service api", () => work(parsed.data)));
+        const input = parsed.data as z.infer<S> & { space_id?: unknown };
+        return c.json(
+          await runAsSystem("service api", async () => {
+            if (typeof input.space_id === "string")
+              await assertHubSpace(deps.prisma, hub, input.space_id);
+            return work(input, hub);
+          }),
+        );
       } catch (error) {
         if (error instanceof ServiceError) return c.json({ error: error.code }, error.status);
         throw error;
@@ -601,7 +653,7 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
 
   app.post(
     `${SERVICE_API_PATH}/spaces`,
-    handle(ProvisionInput, (input) => provision(deps, input)),
+    handle(ProvisionInput, (input, hub) => provision(deps, input, hub)),
   );
   app.post(
     `${SERVICE_API_PATH}/project`,
@@ -627,8 +679,8 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
   );
   app.get(
     `${SERVICE_API_PATH}/usage`,
-    handle(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), (input) =>
-      usageReport(deps.prisma, input.month),
+    handle(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), (input, hub) =>
+      usageReport(deps.prisma, input.month, hub),
     ),
   );
   app.get(

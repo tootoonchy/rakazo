@@ -62,6 +62,7 @@ const NOT_PASSED: Record<string, string> = {
   PROJECT_HUB_URL: WHITE_LABEL,
   RAKAZO_BRAND: WHITE_LABEL,
   SERVICE_API_SECRET: WHITE_LABEL,
+  SERVICE_HUBS: WHITE_LABEL,
   VITEST: "set by the test runner",
   OWNER_EMAIL: "bootstrap-owner CLI input, passed on its own command line",
   OWNER_PASSWORD: "bootstrap-owner CLI input, passed on its own command line",
