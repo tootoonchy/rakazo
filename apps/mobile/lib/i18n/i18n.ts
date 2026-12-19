@@ -98,6 +98,8 @@ brandI18n(i18n);
 i18n.load("en", en);
 i18n.activate("en");
 
+export { i18n };
+
 let activeLocale: UiLocale = "en";
 const listeners = new Set<() => void>();
 

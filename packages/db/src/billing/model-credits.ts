@@ -12,6 +12,7 @@ import {
   dailyCreditCapMicros,
   monthlyPlatformFeeCents,
 } from "./cost-markup.js";
+import { enforceMemberBudget } from "./member-budget.js";
 import {
   creditsUsedSinceAdded,
   enforceDailyCreditCap,
@@ -283,6 +284,8 @@ export async function reserveModelCredits(
         throw new Error("Model call funding snapshot changed");
       return existing.id;
     }
+    if (attribution?.userId)
+      await enforceMemberBudget(tx, organizationId, attribution.userId, amountMicros, now);
     if (attribution?.userId && account?.modelCreditCapMicros != null)
       await enforceModelCreditCap(tx, attribution.userId, amountMicros);
     // Modified by Agental: the organization's own daily ceiling, else the deployment's, checked
@@ -303,6 +306,7 @@ export async function reserveModelCredits(
         data: {
           ...attribution,
           ...(attribution?.usage ? { usage: JSON.parse(JSON.stringify(attribution.usage)) } : {}),
+          createdAt: now,
           id: callId,
           callId,
           source,

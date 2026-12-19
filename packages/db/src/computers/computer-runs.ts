@@ -16,6 +16,7 @@ import type { PrismaClient } from "../database/client.js";
  * A `gone` or `reconciled` end, noticed only later, is the run's `lastSeenAt` when there is one,
  * else when it was noticed.
  */
+// Modified by Agental: exported for computer-credits.ts, which charges a run as it ends.
 export type ComputerRunEnd =
   | "stopped"
   | "idle"
@@ -110,16 +111,17 @@ export async function recordComputerRunSeen(
 
 /**
  * Closes the run of the stretch that began at `runningSince`, read before the stop. A restart
- * that lands before this write opens a run with a newer start, which stays open. Without a
- * start (deletion, or a row an older release activated) it closes every open run. Never fails
+ * that lands before this write opens a run with a newer start, which stays open. An explicit
+ * null means the stretch already ended. Deletion can close any orphaned runs. Never fails
  * the transition that calls it.
  */
 export async function recordComputerRunEnd(
   prisma: PrismaClient,
   computer: { id: string; runningSince?: Date | null },
   reason: ComputerRunEnd,
+  endedAt = new Date(),
 ): Promise<void> {
-  await closeComputerRun(prisma, computer, reason);
+  await closeComputerRun(prisma, computer, reason, endedAt);
   // Modified by Agental: time since the last charge is taken from credits as the run ends.
   await chargeEndedComputerRuns(prisma, computer.id);
 }
@@ -128,8 +130,9 @@ async function closeComputerRun(
   prisma: RunsClient,
   computer: { id: string; runningSince?: Date | null },
   reason: ComputerRunEnd,
+  endedAt = new Date(),
 ): Promise<void> {
-  const endedAt = new Date();
+  if (computer.runningSince === null && reason !== "deleted") return;
   try {
     if (reason === "gone") {
       const runningSince = computer.runningSince ?? null;
@@ -177,17 +180,40 @@ async function repairComputerRuns(
 ): Promise<void> {
   await prisma.$executeRaw`
     UPDATE "computer_runs" AS r
-    SET "endedAt" = CASE WHEN c."id" IS NULL THEN ${now}::timestamp(3)
-          ELSE GREATEST(COALESCE(r."lastSeenAt", ${now}::timestamp(3)), r."startedAt") END,
-        "endReason" = CASE WHEN c."id" IS NULL THEN 'deleted' ELSE 'reconciled' END
+    SET "endedAt" = CASE
+          WHEN c."id" IS NOT NULL THEN GREATEST(COALESCE(r."lastSeenAt", ${now}::timestamp(3)), r."startedAt")
+          WHEN d."id" IS NOT NULL AND d."state" = 'active'
+            THEN LEAST(${now}::timestamp(3), GREATEST(d."lastUsedAt" + interval '15 minutes', r."startedAt"))
+          ELSE ${now}::timestamp(3)
+        END,
+        "endReason" = CASE
+          WHEN c."id" IS NOT NULL THEN 'reconciled'
+          WHEN d."id" IS NOT NULL AND d."state" = 'active' THEN 'idle'
+          ELSE 'deleted'
+        END
     FROM "computer_runs" AS o
     LEFT JOIN "computers" AS c ON c."id" = o."computerId"
+    LEFT JOIN "dev_sandboxes" AS d ON d."id" = o."computerId"
     WHERE r."id" = o."id"
       AND o."endedAt" IS NULL
       AND (
-        c."id" IS NULL
-        OR c."state" NOT IN ('running', 'booting', 'suspending')
-        OR c."runningSince" IS DISTINCT FROM o."startedAt"
+        (c."id" IS NULL AND d."id" IS NULL)
+        OR (
+          c."id" IS NOT NULL AND (
+            c."state" NOT IN ('running', 'booting', 'suspending')
+            OR c."runningSince" IS DISTINCT FROM o."startedAt"
+          )
+        )
+        OR (
+          d."id" IS NOT NULL AND (
+            d."state" <> 'active'
+            OR d."runningSince" IS DISTINCT FROM o."startedAt"
+            OR (
+              d."lastUsedAt" + interval '15 minutes' <= ${now}::timestamp(3)
+              AND NOT (d."activeOperations" > 0 AND d."busyUntil" > ${now}::timestamp(3))
+            )
+          )
+        )
       )`;
   // A booting computer may still carry the start of its previous stretch, so only rows that
   // finished starting count. The start is the one time it was seen; this pass reads only the row. Host computers are never recorded (see recordComputerRunStart).
