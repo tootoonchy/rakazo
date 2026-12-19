@@ -21,8 +21,9 @@ it is the starting point.
 
 Two Railway environments, `staging` and `production`, each with its own database. The deploy
 workflow ([`agental-deploy.yml`](../.github/workflows/agental-deploy.yml)) deploys `staging` on
-every push to `agental-whitelabel`. `production` runs only when started by hand, and the
-`production` environment in this repository's settings must require a reviewer.
+every push to `agental-whitelabel`, then `production` once staging has taken the same commit.
+Sync branches reach `staging` only. Starting the workflow by hand with `production` redeploys
+the white-label branch there.
 
 Per GitHub environment: the secret `RAILWAY_TOKEN` (a Railway project token scoped to that
 Railway environment) and, optionally, the variable `RAILWAY_SERVICES` (a JSON list, default
@@ -139,8 +140,6 @@ before this existed gets its facts the next time it is provisioned or described.
 
 ## Not done here
 
-- Nothing has been deployed with this document: the workflow and the variables above have not
-  been run against Railway.
 - Splitting the API and the worker into separate services is described, not set up.
 - `record_brief` and `request_founder_input` are a contract for the hub: they work once the hub
   serves them. Until then the CEO keeps its brief and its questions in its replies.
