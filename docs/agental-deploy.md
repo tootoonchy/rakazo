@@ -43,6 +43,7 @@ Set on the Railway service. Values are never committed.
 | `SERVICE_API_SECRET`                            | The service API (provisioning, sign-in links, tickets, notes)                                                                                       |
 | `PROJECT_HUB_URL`, `PROJECT_HUB_SECRET`         | Where ticket changes are reported, and the signing secret                                                                                           |
 | `PROJECT_HUB_TOOLS_URL`                         | Optional. The hub's tools for bots (see below). Needs the two above.                                                                                |
+| `SERVICE_HUBS`                                  | Optional. More project hubs (other projects) on this deployment, as a JSON array; see "Several hubs" below.                                         |
 | `SANDBOX_PROVIDER` and the provider's variables | Bot computers. `RAILWAY_API_TOKEN` is one of these: it is needed only with `SANDBOX_PROVIDER=railway`, and the service starts without it otherwise. |
 | The model provider's key                        | The deployment's default model connection                                                                                                           |
 | The integration provider's variables            | Clients connecting their own apps (see `docs/self-host-integrations.md`)                                                                            |
@@ -143,3 +144,19 @@ before this existed gets its facts the next time it is provisioned or described.
 - Splitting the API and the worker into separate services is described, not set up.
 - `record_brief` and `request_founder_input` are a contract for the hub: they work once the hub
   serves them. Until then the CEO keeps its brief and its questions in its replies.
+
+## Several hubs
+
+One deployment can serve several projects. agental.com is the default hub (the settings above). Each other project is
+a hub in `SERVICE_HUBS`:
+
+```json
+[{ "id": "startupvisa", "secret": "<32+ characters>", "url": "https://.../ticket-events", "hubSecret": "<32+ characters>", "toolsUrl": "https://.../tools" }]
+```
+
+- `secret` is the hub's own service API key, used by no other hub. `url` with `hubSecret` (ticket changes) and
+  `toolsUrl` (bot tools) are optional, as for the default hub.
+- The bearer key picks the hub. A hub's Spaces are organizations with slug `hub-<id>-project-<project id>`, and a call
+  that names another hub's Space answers `404 space_not_found`. The default hub keeps `project-<project id>`.
+- `GET /usage` lists only the calling hub's projects; ticket changes go to the hub that provisioned the Space.
+- Code: `apps/api/src/service/service-api.ts` (hub routing), `project-hub.ts` (ticket changes), `env.ts`.
