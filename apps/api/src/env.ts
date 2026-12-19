@@ -183,6 +183,11 @@ export interface AppEnv extends MessagingEnvironmentValues {
    * the hub's tools for bots, which each provisioned Space is connected to when it is set.
    */
   projectHub?: { url: string; secret: string; toolsUrl?: string };
+  /**
+   * Modified by Agental: more project hubs (other projects on the same deployment), each with its
+   * own service secret, its own Spaces and, optionally, its own ticket address and tools.
+   */
+  serviceHubs?: ServiceHubConfig[];
   /** Billing turns on only when all three are set; self-hosted installs leave them unset. */
   storeBillingConfig?: string;
   stripeSecretKey: string | undefined;
@@ -575,11 +580,81 @@ function voiceSummaryMinCharsFromEnv(value: string | undefined): number | undefi
   return Number(raw);
 }
 
+/** Modified by Agental: one extra project hub from SERVICE_HUBS. */
+type ServiceHubConfig = {
+  id: string;
+  secret: string;
+  url?: string;
+  hubSecret?: string;
+  toolsUrl?: string;
+};
+
+const httpsOrLoopback = (value: string, name: string) => {
+  const { protocol, hostname } = new URL(value);
+  const loopback = hostname === "localhost" || hostname === "127.0.0.1";
+  if (protocol !== "https:" && !loopback) throw new Error(`${name} must be an https URL`);
+};
+
+/**
+ * Modified by Agental: SERVICE_HUBS, a JSON array of more hubs:
+ * [{ "id": "startupvisa", "secret": "...", "url": "https://...", "hubSecret": "...", "toolsUrl": "https://..." }].
+ * Each secret is 32+ characters and used by one hub only.
+ */
+function serviceHubsFromEnv(
+  source: NodeJS.ProcessEnv,
+  defaultSecret: string | undefined,
+): ServiceHubConfig[] {
+  const raw = optional(source.SERVICE_HUBS);
+  if (!raw) return [];
+  if (!defaultSecret) throw new Error("SERVICE_HUBS needs SERVICE_API_SECRET");
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    throw new Error("SERVICE_HUBS must be a JSON array");
+  }
+  if (!Array.isArray(list) || list.length > 50)
+    throw new Error("SERVICE_HUBS must be a JSON array of up to 50 hubs");
+  const seen = new Set<string>([defaultSecret]);
+  const ids = new Set<string>();
+  return list.map((entry: Record<string, unknown>, i) => {
+    const text = (key: string) =>
+      typeof entry?.[key] === "string" ? (entry[key] as string).trim() : "";
+    const id = text("id");
+    const secret = text("secret");
+    const where = `SERVICE_HUBS[${i}]`;
+    if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(id) || ids.has(id))
+      throw new Error(`${where}.id must be a unique short slug`);
+    if (secret.length < 32 || /\s/.test(secret) || seen.has(secret)) {
+      throw new Error(
+        `${where}.secret must be at least 32 characters, with no spaces, used by no other hub`,
+      );
+    }
+    ids.add(id);
+    seen.add(secret);
+    const url = text("url");
+    const hubSecret = text("hubSecret");
+    const toolsUrl = text("toolsUrl");
+    if (Boolean(url) !== Boolean(hubSecret))
+      throw new Error(`Set ${where}.url and .hubSecret together`);
+    if (url) httpsOrLoopback(url, `${where}.url`);
+    if (hubSecret && hubSecret.length < 32)
+      throw new Error(`${where}.hubSecret must be at least 32 characters`);
+    if (toolsUrl) {
+      if (!hubSecret) throw new Error(`${where}.toolsUrl needs .url and .hubSecret`);
+      httpsOrLoopback(toolsUrl, `${where}.toolsUrl`);
+    }
+    return { id, secret, ...(url ? { url, hubSecret } : {}), ...(toolsUrl ? { toolsUrl } : {}) };
+  });
+}
+
 /**
  * Modified by Agental: SERVICE_API_SECRET, and PROJECT_HUB_URL with PROJECT_HUB_SECRET and,
  * optionally, PROJECT_HUB_TOOLS_URL.
  */
-function serviceFromEnv(source: NodeJS.ProcessEnv): Pick<AppEnv, "serviceApi" | "projectHub"> {
+function serviceFromEnv(
+  source: NodeJS.ProcessEnv,
+): Pick<AppEnv, "serviceApi" | "projectHub" | "serviceHubs"> {
   const secret = optional(source.SERVICE_API_SECRET);
   if (secret && (secret.length < 32 || /\s/.test(secret))) {
     throw new Error("SERVICE_API_SECRET must be at least 32 characters with no spaces");
@@ -604,8 +679,10 @@ function serviceFromEnv(source: NodeJS.ProcessEnv): Pick<AppEnv, "serviceApi" | 
       throw new Error("PROJECT_HUB_TOOLS_URL must be an https URL");
     }
   }
+  const serviceHubs = serviceHubsFromEnv(source, secret);
   return {
     ...(secret ? { serviceApi: { secret } } : {}),
+    ...(serviceHubs.length ? { serviceHubs } : {}),
     ...(url && hubSecret
       ? { projectHub: { url, secret: hubSecret, ...(toolsUrl ? { toolsUrl } : {}) } }
       : {}),

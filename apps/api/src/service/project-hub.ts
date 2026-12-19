@@ -78,23 +78,45 @@ async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
 }
 
 /**
+ * The hub that provisioned a Space: another hub's Spaces carry its slug prefix; the rest belong to
+ * the default hub. A Space of a hub with no ticket address gets nothing sent.
+ */
+async function hubForSpace(
+  deps: { prisma: PrismaClient; hub?: ProjectHub; hubs?: { prefix: string; hub: ProjectHub }[] },
+  spaceId: string,
+): Promise<ProjectHub | null> {
+  if (!deps.hubs?.length) return deps.hub ?? null;
+  const space = await deps.prisma.space.findUnique({
+    where: { id: spaceId },
+    select: { organization: { select: { slug: true } } },
+  });
+  const slug = space?.organization.slug ?? "";
+  if (slug.startsWith("hub-")) return deps.hubs.find((h) => slug.startsWith(h.prefix))?.hub ?? null;
+  return deps.hub ?? null;
+}
+
+/**
  * Tells the hub when a ticket it created changes. The ticket change itself never waits on the
  * hub or fails because of it: delivery is tried a few times after the change is done, and the
  * hub can always read a ticket's current state from the service API instead.
  */
 export function forwardTicketChanges(
   notify: TicketChangeNotifier,
-  deps: { prisma: PrismaClient; hub: ProjectHub },
+  deps: { prisma: PrismaClient; hub?: ProjectHub; hubs?: { prefix: string; hub: ProjectHub }[] },
 ): TicketChangeNotifier {
   return async (change) => {
     await notify(change);
     void bestEffort(
       "project hub ticket event",
       (async () => {
-        const event = await runAsSystem("project hub ticket event", () =>
-          ticketEvent(deps.prisma, change),
-        );
-        if (event) await retry(() => post(deps.hub, event), { attempts: 4, retryable: () => true });
+        const found = await runAsSystem("project hub ticket event", async () => {
+          const hub = await hubForSpace(deps, change.spaceId);
+          return hub ? { hub, event: await ticketEvent(deps.prisma, change) } : null;
+        });
+        if (found?.event) {
+          const { hub, event } = found;
+          await retry(() => post(hub, event), { attempts: 4, retryable: () => true });
+        }
       })(),
     );
   };
