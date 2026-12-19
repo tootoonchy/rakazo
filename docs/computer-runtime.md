@@ -62,7 +62,7 @@ The helper drives that Chromium through [agent-browser](https://github.com/verce
 
 Fake computers and explicit `BROWSER_PROVIDER=fake|emulator` use an in-process session for tests. These sessions are not the live logged-in browser. Browser mutations share the existing teaching guard and workspace checkpoint flow. `computer_observe`, batched `computer_act`, `open_path`, `launch_app`, `shell`, and file tools remain available according to the computer and model capabilities. Identical consecutive desktop frames keep their metadata but omit duplicate image bytes from model context. The tool result says the previous screenshot remains valid. After repeated identical visual actions leave the frame unchanged, computer_act refuses another copy of that action and points the agent at page text tools.
 
-Human input and agent input may coexist on distinct Team screens. “Take control” grants the user an exclusive control lease on that bot’s screen so the embedded viewer accepts input. For a Team bot, takeover is refused with HTTP 409 (“Stop the bot first”) while that bot holds a live computer execution lease or an active run, unless the run is `waiting_takeover` (the bot asked for protected input). Stop the bot first, then take control; after release, the agent may continue. When the user only needs to see something on the computer screen, such as a QR code, the bot takes a screenshot and uses `attach_file` to send it into the chat. `request_takeover` remains available when the user must provide protected input or human judgment, or operate the screen. On providers that do not bill while running, a waiting takeover keeps the computer awake for 30 minutes after the request so the login, 2FA, or CAPTCHA page is still open when the user arrives; after that the computer suspends while the run keeps waiting. Billed providers follow the normal idle timer, which the request restarts.
+Human input and agent input may coexist on distinct Team screens. “Take control” grants the user an exclusive control lease on that bot’s screen so the embedded viewer accepts input. For a Team bot, takeover is refused with HTTP 409 (“Stop the bot first”) while that bot holds a live computer execution lease or an active run, unless the run is `waiting_takeover` (the bot asked for protected input). Stop the bot first, then take control; after release, the agent may continue. A run in a Rakazo chat can call `attach_file` with `screenshot: true` to share a fresh frame of its own graphical display. The image uses the ordinary attachment flow, with existing approval, access, and size rules. The capture includes the screen as it appears at the time. `request_takeover` remains available when the user must provide protected input or human judgment, or operate the screen. On providers that do not bill while running, a waiting takeover keeps the computer awake for 30 minutes after the request so the login, 2FA, or CAPTCHA page is still open when the user arrives; after that the computer suspends while the run keeps waiting. Billed providers follow the normal idle timer, which the request restarts.
 
 ## Terminal and files
 
@@ -186,3 +186,24 @@ replaces it. Any other computer left mid-save, mid-teardown or mid-boot becomes 
 error. Recover is then available. Progress reports
 actual lifecycle stages rather than estimated percentages; workspace files and
 browser profiles are portable, while system packages outside the workspace are not.
+
+### Recovery statechart
+
+User-visible states and recovery transitions enforced by `packages/adapters/src/computers/computer-recovery.ts`:
+
+```mermaid
+stateDiagram-v2
+  [*] --> booting: Start or wake
+  booting --> running: Provision + restore succeed
+  booting --> error: Provision fails (safe rollback)
+  booting --> quarantined: Damaged or unsafe stop
+  running --> suspended: Idle suspend / provider pause
+  running --> stopped: Explicit stop
+  running --> running: Reconnect fails (workspace intact)
+  running --> quarantined: Damaged reconnect or unsafe stop
+  suspended --> booting: Wake
+  stopped --> booting: Start
+  error --> booting: Recover / Update / Reset
+  quarantined --> booting: Recover / Update / Reset
+  quarantined --> quarantined: Replacement fails before stop
+```

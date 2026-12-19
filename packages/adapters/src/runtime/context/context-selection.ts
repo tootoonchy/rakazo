@@ -1,19 +1,29 @@
 import type { AgentContextStrategy } from "@rakazo/adapter-kit";
 import {
   MODEL_CONTEXT_TOO_SMALL_ERROR,
+  MODEL_REQUIRED_CONTEXT_ERROR,
   shortenedTextLength,
+  sliceWellFormed,
   textBoundary,
   truncatePlainText,
   VERBATIM_TOOL_RESULT_TOO_LARGE_ERROR,
 } from "@rakazo/core";
 import type { VerbatimMcpServers } from "../../mcp/verbatim-mcp-result.js";
 import { isVerbatimMcpResult, toolCallIdentity } from "../../mcp/verbatim-mcp-result.js";
+import {
+  SECRET_PAGE_GET_ONLY_NOTE,
+  SECRET_PAGE_READ_ON_NOTE,
+} from "../../secrets/bot-secret-request.prompt.js";
+import { USE_TOOL } from "../../tools/bridge-tool-names.js";
 import { providerContextPrefix } from "./context-cache-tracker.js";
 import {
   OMITTED_AFTER_USE,
   OMITTED_BEFORE_USE,
   OMITTED_TEXT_BEFORE_USE,
 } from "./runtime-context.prompt.js";
+import { shortenToolResultPage } from "./tool-result-recovery.js";
+import { RECOVERABLE_TEXT_OMITTED } from "./tool-result-recovery.prompt.js";
+import { READ_TOOL_RESULT } from "./tool-result-recovery.tool-definition.js";
 
 export type ContextStrategy = AgentContextStrategy;
 export interface ContextMessage {
@@ -30,8 +40,8 @@ export interface ContextBudget {
   outputReserve: number;
   systemPrompt: string;
   tools: unknown;
-  /** Additional instructions, snapshots, retrieved passages or task state outside messages. */
-  extraContext?: string;
+  /** Additional context the runtime sends outside the selected messages. */
+  extraContext?: string | ContextMessage;
   /** Adapter-specific image planning estimate. Images without one count their serialized bytes. */
   imageTokens?: number | ((image: object) => number | undefined);
 }
@@ -40,6 +50,7 @@ export interface ContextSelectionOptions {
   strategy: ContextStrategy;
   /** Never drop current request, steering, approvals or authoritative constraints. */
   protectedIndexes?: readonly number[];
+  toolResultRecoveryNotice?: (toolCallId: string, shortenedFrom?: string) => string | undefined;
   recentExchanges?: number;
   /** A user message that rides along with an exchange (a recalled-memory note) without being one. */
   notAnExchange?: (message: ContextMessage) => boolean;
@@ -51,25 +62,34 @@ export interface ContextSelectionOptions {
    */
   earlier?: { before: number; tokens: number; anchor?: (message: ContextMessage) => boolean };
   cacheWarmth?: "likely-warm" | "likely-cold" | "unknown";
+  /** Cost of the synthetic user opener if the selected transcript starts with an assistant. */
+  leadingUserTokens?: number;
   /** Keep tool protocol intact while shortening oversized result bodies. */
   truncateToolResults?: boolean;
   /** Servers that asked to keep tool results whole. Those results are never cut. */
   verbatimMcpServers?: VerbatimMcpServers;
 }
+const CONTEXT_OVERFLOW_ERRORS = {
+  instructions_and_tools: MODEL_CONTEXT_TOO_SMALL_ERROR,
+  protected_turn: MODEL_REQUIRED_CONTEXT_ERROR,
+  whole_tool_result: VERBATIM_TOOL_RESULT_TOO_LARGE_ERROR,
+};
+
+type ContextOverflowReason = keyof typeof CONTEXT_OVERFLOW_ERRORS;
+interface ContextOverflow {
+  reason: ContextOverflowReason;
+  contextWindow: number;
+  outputReserve: number;
+  fixedTokens: number;
+  protectedTokens: number;
+  protectedToolStepTokens: number;
+  protectedToolResults: number;
+  protectedHistoryResults: number;
+}
+
 export class ContextBudgetError extends Error {
-  constructor(
-    public readonly estimatedTokens: number,
-    public readonly availableTokens: number,
-    /** Instructions and tools alone fill the window, so no conversation can fit. */
-    modelTooSmall = false,
-    message?: string,
-  ) {
-    super(
-      message ??
-        (modelTooSmall
-          ? MODEL_CONTEXT_TOO_SMALL_ERROR
-          : "Required context exceeds the model context budget"),
-    );
+  constructor(public readonly budget: ContextOverflow) {
+    super(CONTEXT_OVERFLOW_ERRORS[budget.reason]);
     this.name = "ContextBudgetError";
   }
 }
@@ -520,6 +540,53 @@ function shortenMcpEnvelope(source: string, size: number, marker: string): strin
 }
 
 /**
+ * A secret_request response cut before the model reads it keeps the start of its body, and
+ * nextOffset points just past the kept text, so reading on with it skips nothing. Body offsets
+ * count in the same text secret_request pages: a string body as is, any other as its JSON.
+ */
+function shortenSecretRequestResult(
+  source: string,
+  size: number,
+  tool: { name?: string; arguments?: unknown },
+): string | undefined {
+  if (tool.name !== "secret_request") return;
+  let result: Record<string, unknown>;
+  try {
+    result = JSON.parse(source);
+  } catch {
+    return;
+  }
+  if (!result || typeof result !== "object" || !("body" in result)) return;
+  const text = typeof result.body === "string" ? result.body : JSON.stringify(result.body);
+  const offset = Number.isSafeInteger(result.offset) ? (result.offset as number) : 0;
+  const method = (tool.arguments as { method?: unknown } | undefined)?.method ?? "GET";
+  // Reading on repeats the request, so the method decides, even for a cut last page.
+  const readOn = method === "GET";
+  const encode = (length: number) => {
+    const body = sliceWellFormed(text, length);
+    return JSON.stringify({
+      ...result,
+      body,
+      offset,
+      totalChars: result.totalChars ?? text.length,
+      truncated: true,
+      ...(readOn
+        ? { nextOffset: offset + body.length, note: SECRET_PAGE_READ_ON_NOTE }
+        : { note: SECRET_PAGE_GET_ONLY_NOTE }),
+    });
+  };
+  if (!text || encode(0).length > size) return;
+  let low = 0;
+  let high = text.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (encode(middle).length <= size) low = middle;
+    else high = middle - 1;
+  }
+  return encode(low);
+}
+
+/**
  * Shorten evidence cheaply while keeping structured controls and original-history offsets.
  * Pass afterUse when the model already read the result on an earlier step.
  */
@@ -527,16 +594,47 @@ export function shortenToolResultText(
   source: string,
   size: number,
   tool: { name?: string; arguments?: unknown } = {},
-  options: { afterUse?: boolean } = {},
+  options: { afterUse?: boolean; recoveryNotice?: string; requireFit?: boolean } = {},
 ): string {
+  // A tool loaded by find_tool runs through use_tool; its result is shortened as that tool's.
+  if (tool.name === USE_TOOL) {
+    const call = tool.arguments as { name?: unknown; arguments?: unknown } | undefined;
+    if (typeof call?.name === "string")
+      return shortenToolResultText(
+        source,
+        size,
+        { name: call.name, arguments: call.arguments },
+        options,
+      );
+  }
+  if (tool.name === READ_TOOL_RESULT) {
+    const page = shortenToolResultPage(source, size);
+    if (page) return page;
+  }
+  const { recoveryNotice } = options;
+  const lead = recoveryNotice ? `${recoveryNotice}\n` : "";
+  const budget = recoveryNotice ? Math.max(128, size - lead.length) : size;
+  const evidence = lead && source.startsWith(lead) ? source.slice(lead.length) : source;
   const afterUse = options.afterUse || source.includes(OMITTED_AFTER_USE);
-  const marker = afterUse ? OMITTED_AFTER_USE : OMITTED_BEFORE_USE;
-  return (
-    shortenHistoryResult(source, size, tool) ??
-    shortenMcpEnvelope(source, size, marker) ??
-    shortenStructuredResult(source, size, marker) ??
-    shortenPlainText(source, size, afterUse ? OMITTED_AFTER_USE : OMITTED_TEXT_BEFORE_USE)
-  );
+  const page = afterUse ? undefined : shortenSecretRequestResult(evidence, budget, tool);
+  if (page) return lead + page;
+  const marker = recoveryNotice
+    ? RECOVERABLE_TEXT_OMITTED
+    : afterUse
+      ? OMITTED_AFTER_USE
+      : OMITTED_BEFORE_USE;
+  const preview =
+    shortenHistoryResult(evidence, budget, tool) ??
+    shortenMcpEnvelope(evidence, budget, marker) ??
+    shortenStructuredResult(evidence, budget, marker) ??
+    shortenPlainText(
+      evidence,
+      budget,
+      recoveryNotice || afterUse ? marker : OMITTED_TEXT_BEFORE_USE,
+    );
+  return recoveryNotice && options.requireFit && lead.length + preview.length > size
+    ? recoveryNotice
+    : lead + preview;
 }
 
 /** Keep the head and tail halves of plain text around an omission marker. */
@@ -639,12 +737,35 @@ export function selectContext<T extends ContextMessage>(
     groups
       .filter((group) => messages[group.indexes[0]!]!.role === "system")
       .reduce((total, group) => total + group.tokens, 0);
+  const overflowError = (reason: ContextOverflowReason, protectedGroups: Iterable<Group>) => {
+    let protectedTokens = 0;
+    let protectedToolStepTokens = 0;
+    let protectedToolResults = 0;
+    let protectedHistoryResults = 0;
+    for (const group of protectedGroups) {
+      if (messages[group.indexes[0]!]!.role === "system") continue;
+      protectedTokens += group.tokens;
+      const results = group.indexes.filter((index) => messages[index]!.role === "toolResult");
+      if (results.length) protectedToolStepTokens += group.tokens;
+      protectedToolResults += results.length;
+      protectedHistoryResults += results.filter((index) => {
+        const name = messages[index]!.toolName;
+        return name === "read_history" || name === "search_history";
+      }).length;
+    }
+    return new ContextBudgetError({
+      reason,
+      contextWindow: options.budget.contextWindow,
+      outputReserve: options.budget.outputReserve,
+      fixedTokens: requiredFixed,
+      protectedTokens,
+      protectedToolStepTokens,
+      protectedToolResults,
+      protectedHistoryResults,
+    });
+  };
   if (requiredFixed > options.budget.contextWindow - options.budget.outputReserve) {
-    throw new ContextBudgetError(
-      requiredFixed,
-      options.budget.contextWindow - options.budget.outputReserve,
-      true,
-    );
+    throw overflowError("instructions_and_tools", []);
   }
   // A result followed by any assistant message has been read, with or without a later tool call.
   const latestAssistant = messages.findLastIndex((message) => message.role === "assistant");
@@ -677,8 +798,13 @@ export function selectContext<T extends ContextMessage>(
   if (used > available) {
     if (options.truncateToolResults !== false) {
       let keptVerbatimWhole = false;
-      // Shorten long results first; only when that leaves the protected step over budget, shorten the short ones too.
-      for (const floor of [256, 0]) {
+      // Shorten long results first. Give up protected fields only when the step still cannot fit
+      // and the bot can read those fields through the recovery reference.
+      for (const { floor, requireFit } of [
+        { floor: 256, requireFit: false },
+        { floor: 0, requireFit: false },
+        ...(options.toolResultRecoveryNotice ? [{ floor: 0, requireFit: true }] : []),
+      ]) {
         let shortenedCount = 0;
         const shortened = messages.map((message, index) => {
           if (!protectedGroupIndexes.has(index) || message.role !== "toolResult") return message;
@@ -718,7 +844,13 @@ export function selectContext<T extends ContextMessage>(
             serialized,
             size,
             nativeCall ?? { name: message.toolName },
-            { afterUse: index < latestAssistant },
+            {
+              afterUse: index < latestAssistant,
+              requireFit,
+              recoveryNotice: message.toolCallId
+                ? options.toolResultRecoveryNotice?.(message.toolCallId, serialized)
+                : undefined,
+            },
           );
           if (text.length >= serialized.length) return message;
           shortenedCount += 1;
@@ -735,19 +867,10 @@ export function selectContext<T extends ContextMessage>(
       if (keptVerbatimWhole) {
         // Throws the generic error when shortening the kept results would not make it fit either.
         selectContext(messages, { ...options, verbatimMcpServers: undefined });
-        throw new ContextBudgetError(
-          used + fixed,
-          options.budget.contextWindow - options.budget.outputReserve,
-          false,
-          VERBATIM_TOOL_RESULT_TOO_LARGE_ERROR,
-        );
+        throw overflowError("whole_tool_result", selected);
       }
     }
-    throw new ContextBudgetError(
-      used + fixed,
-      options.budget.contextWindow - options.budget.outputReserve,
-      available <= 0,
-    );
+    throw overflowError(available <= 0 ? "instructions_and_tools" : "protected_turn", selected);
   }
   const keepPrefix =
     options.strategy === "current" ||
@@ -805,6 +928,19 @@ export function selectContext<T extends ContextMessage>(
         break;
       }
     }
+  }
+  const opening = options.leadingUserTokens ?? 0;
+  // Drop optional leading replies before asking the caller to reserve space for a synthetic
+  // opener. If protected content still needs that opener, the caller can budget for it.
+  for (const group of groups) {
+    if (used + opening <= available) break;
+    if (!selected.has(group)) continue;
+    const index = group.indexes[0]!;
+    const role = messages[index]!.role;
+    if (role === "system") continue;
+    if (role === "user" || protectedGroupIndexes.has(index)) break;
+    selected.delete(group);
+    used -= group.tokens;
   }
   const selectedIndexes = new Set([...selected].flatMap((group) => group.indexes));
   return {

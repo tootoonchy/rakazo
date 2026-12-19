@@ -2,11 +2,13 @@ import type { WebProvider } from "@rakazo/adapter-kit";
 import {
   cancelResponseBody,
   deadlineSignal,
+  parseRetryAfter,
   readResponseWithin,
   sliceWellFormed,
 } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals } from "../integrations/connector-safety.js";
+import { webProviderBusy } from "./web-fetch-fallback.js";
 import { clampMaxResults } from "./web-limits.js";
 import { isBlockedHostname } from "./web-ssrf.js";
 
@@ -14,12 +16,20 @@ export type JsonWebSearch = (
   query: string,
   maxResults: number,
   request: (url: string | URL, init?: RequestInit) => Promise<unknown>,
-) => Promise<Array<{ url: string; title?: string | null; snippet?: string | null }>>;
+) => Promise<
+  Array<{ url: string; title?: string | null; snippet?: string | null; published?: unknown }>
+>;
 
 export const searchResultSource = z.object({
   url: z.string().max(8192),
   title: z.string().nullish(),
 });
+
+/** The day a provider's publication date starts with, if it is a real `YYYY-MM-DD` date. */
+export function publishedDay(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return z.iso.date().safeParse(value.slice(0, 10)).data;
+}
 
 /** JSON search uses a fixed service URL. Only the deployment operator can set a custom URL. */
 export function webWithJsonSearch(
@@ -48,7 +58,13 @@ export function webWithJsonSearch(
         combineSignals(request.signal, context.signal),
       );
       signal.throwIfAborted();
-      backend ??= load();
+      if (!backend) {
+        const pending = load().catch((error: unknown) => {
+          if (backend === pending) backend = undefined;
+          throw error;
+        });
+        backend = pending;
+      }
       const search = await backend;
       const hits = await search(query, maxResults, async (url, init) => {
         const response = await (options?.fetch ?? fetch)(url, {
@@ -58,7 +74,11 @@ export function webWithJsonSearch(
         });
         if (!response.ok) {
           cancelResponseBody(response);
-          throw new Error(`Web search returned HTTP ${response.status}`);
+          throw (
+            webProviderBusy(response.status, {
+              retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+            }) ?? new Error(`Web search returned HTTP ${response.status}`)
+          );
         }
         const bytes = await readResponseWithin(response, {
           maxBytes: 1024 * 1024,
@@ -82,11 +102,13 @@ export function webWithJsonSearch(
             isBlockedHostname(url.hostname)
           )
             return [];
+          const published = publishedDay(hit.published);
           return [
             {
               url: url.href,
               title: sliceWellFormed(hit.title?.trim() || url.href, 1000),
               snippet: sliceWellFormed(hit.snippet ?? "", 8000),
+              ...(published && { published }),
             },
           ];
         })
