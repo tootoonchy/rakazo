@@ -6,10 +6,10 @@ name: agental-deploy
 #   staging     every push to agental-whitelabel (a merged pull request) deploys by itself, and
 #               so does a push to an upstream-sync branch (agental-whitelabel-sync-* or
 #               agental-whitelabel-rebase-*), so a sync is tried on staging before it is merged
-#   production  only when someone starts this workflow by hand and picks "production", and then
-#               only after a reviewer approves the run: the `production` environment in this
-#               repository's settings must have required reviewers, which is what makes that
-#               approval mandatory. Nothing reaches production from a push.
+#   production  every push to agental-whitelabel deploys there too, once the staging deploy of
+#               the same commit has succeeded, so a build that fails on staging never reaches
+#               production. Starting this workflow by hand and picking "production" redeploys it.
+#               A sync branch never reaches production.
 #
 # Each GitHub environment holds its own RAILWAY_TOKEN secret: a Railway project token scoped to
 # that Railway environment, so the staging job cannot touch production even by mistake.
@@ -63,6 +63,38 @@ jobs:
         if: env.RAILWAY_TOKEN != ''
         # The token names the Railway project and environment; --ci streams the build and fails
         # the job when the build or the health check fails.
+        run: npx --yes @railway/cli@5.75.0 up --ci --service "$SERVICE"
+      - name: Skipped
+        if: env.RAILWAY_TOKEN == ''
+        run: echo "RAILWAY_TOKEN is not set for this environment, so nothing was deployed."
+
+  production:
+    name: Deploy to production
+    # A merge into the white-label branch goes on to production after staging took the same commit.
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agental-whitelabel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    concurrency:
+      group: agental-deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(vars.RAILWAY_SERVICES || '["app"]') }}
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: env.RAILWAY_TOKEN != ''
+        with:
+          persist-credentials: false
+      - name: Deploy
+        if: env.RAILWAY_TOKEN != ''
         run: npx --yes @railway/cli@5.75.0 up --ci --service "$SERVICE"
       - name: Skipped
         if: env.RAILWAY_TOKEN == ''
