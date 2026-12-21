@@ -51,15 +51,15 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
   it("reports computer time beside the model calls: its real cost and the credits taken for it", async () => {
     vi.stubEnv("COST_MARKUP", "2");
     await reconcileCreditPurchase(prisma, id, { id: `${id}-paid`, amountCents: 1000 });
-    const startedAt = new Date("2027-03-01T10:00:00.000Z");
+    // Credit entries are dated when their time was taken, and the purchase is dated now, so the
+    // run starts at the beginning of this month and the report is for this month.
+    const month = new Date().toISOString().slice(0, 7);
+    const startedAt = new Date(`${month}-01T00:00:00.000Z`);
     const run = await system.computerRun.create({
       data: { computerId: id, spaceId: id, kind: "fake", startedAt, creditRateMicros: 200_000 },
     });
     // Ninety minutes at $0.20 an hour: $0.30 of real cost, $0.60 of credits.
     await chargeComputerRun(prisma, run.id, new Date(startedAt.getTime() + 90 * 60_000));
-
-    // Entries are dated when they are made, so the report is for this month.
-    const month = new Date().toISOString().slice(0, 7);
     const response = await app.request(`${SERVICE_API_PATH}/usage?month=${month}`, {
       headers: { authorization: `Bearer ${secret}` },
     });
