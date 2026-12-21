@@ -23,7 +23,7 @@ export const BOT_TEMPLATES_SYMBOL: TemplateSymbol = {
 
 /** A template's mark in a rounded tile; unknown templates share the templates mark. */
 export function BotTemplateIcon({ id, size = 32 }: { id?: string; size?: number }) {
-  // Modified by Agental: Agental Bots show the robot the bot starts as.
+  // Modified by Agental: Agental Bots show the avatar the bot starts as.
   const avatar = id ? agentalBotAvatar(id) : undefined;
   if (avatar) return <BotAvatar color={avatar.color} identity={id} size={size} motion="static" />;
   const symbol = (id && SYMBOLS[id]) || BOT_TEMPLATES_SYMBOL;

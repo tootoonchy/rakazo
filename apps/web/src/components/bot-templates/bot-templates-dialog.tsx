@@ -47,7 +47,7 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
-  // Modified by Agental: Agental Bots show the robot the bot starts as, bobbing gently.
+  // Modified by Agental: Agental Bots show the avatar the bot starts as, bobbing gently.
   const avatar = agentalBotAvatar(id);
   if (avatar)
     return (
