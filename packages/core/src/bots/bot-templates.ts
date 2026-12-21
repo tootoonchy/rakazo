@@ -3,6 +3,8 @@ import { matchConnectedAppCatalog } from "../integrations/app-connect.js";
 // Modified by Agental: the Agental Bots come first.
 import { AGENTAL_BOT_TEMPLATES } from "./agental-bot-templates.js";
 
+export { agentalBotAvatar } from "./agental-bot-templates.js";
+
 /**
  * Reviewed, ready-made bots. Bump a template's `version` whenever any of its content changes:
  * a create from an older preview is refused, so what was shown is what gets made. Names,

@@ -15,6 +15,7 @@ import {
   SHARED_BOT_TEMPLATE_PREFIX,
 } from "@rakazo/contracts";
 import {
+  agentalBotAvatar,
   appConnectCard,
   BOT_TEMPLATES,
   botTemplateApps,
@@ -159,6 +160,8 @@ export async function createBotFromTemplate<PreparedKey>(
     digest: requestDigest({ templateId: template.id }),
     name: input.name ?? template.name,
     description: template.description,
+    // Modified by Agental: Agental Bots start as their role's character.
+    ...agentalBotAvatar(template.id),
     selection: {
       instructions: ["instructions"],
       memory: [],
