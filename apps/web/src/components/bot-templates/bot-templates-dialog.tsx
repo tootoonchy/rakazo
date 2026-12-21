@@ -21,15 +21,25 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   Bot as BotIcon,
+  Boxes,
   Check,
   ChevronDown,
+  ClipboardList,
   Clock,
+  Cog,
   GitPullRequest,
+  Handshake,
   Inbox,
   LayoutTemplate,
+  LifeBuoy,
+  PenLine,
+  Scale,
   ScrollText,
   Sun,
   Telescope,
+  TrendingUp,
+  UserPlus,
+  Wallet,
 } from "lucide-react";
 import { useId, useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -43,6 +53,17 @@ const ICONS: Record<string, LucideIcon> = {
   "inbox-triage": Inbox,
   "pr-reviewer": GitPullRequest,
   "topic-watch": Telescope,
+  // Modified by Agental: the Agental Bots.
+  "agental-chief-of-staff": ClipboardList,
+  "agental-content": PenLine,
+  "agental-marketing": TrendingUp,
+  "agental-sales": Handshake,
+  "agental-operations": Cog,
+  "agental-legal": Scale,
+  "agental-finance": Wallet,
+  "agental-support": LifeBuoy,
+  "agental-recruiting": UserPlus,
+  "agental-product": Boxes,
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {

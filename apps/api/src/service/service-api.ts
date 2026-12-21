@@ -30,6 +30,7 @@ import type { Context, Hono } from "hono";
 import * as z from "zod";
 import { routineRowData } from "../routines/routines.js";
 import { projectToolsToken } from "./project-hub.js";
+import { PROJECT_TOOLS_SLUG } from "./project-tools.js";
 import { spaceActivity, spaceRoutines } from "./service-dashboard.js";
 import { ServiceError } from "./service-error.js";
 import { spaceGrowth } from "./service-growth.js";
@@ -125,7 +126,6 @@ export type ServiceApiDeps = {
 type StoredCredential = SecretRecord | null;
 
 /** The connection's fixed name in a Space, so provisioning twice makes one. */
-const PROJECT_TOOLS_SLUG = "project";
 
 const externalId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const line = (max: number) => z.string().trim().min(1).max(max);

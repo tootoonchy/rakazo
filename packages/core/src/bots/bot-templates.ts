@@ -1,5 +1,7 @@
 import type { BotTemplate, ConnectionCatalogItem } from "@rakazo/contracts";
 import { matchConnectedAppCatalog } from "../integrations/app-connect.js";
+// Modified by Agental: the Agental Bots come first.
+import { AGENTAL_BOT_TEMPLATES } from "./agental-bot-templates.js";
 
 /**
  * Reviewed, ready-made bots. Bump a template's `version` whenever any of its content changes:
@@ -7,6 +9,7 @@ import { matchConnectedAppCatalog } from "../integrations/app-connect.js";
  * summaries and samples are shown in the apps' languages; the rest is written for the bot.
  */
 export const BOT_TEMPLATES: readonly BotTemplate[] = [
+  ...AGENTAL_BOT_TEMPLATES,
   {
     id: "morning-briefing",
     version: 1,
