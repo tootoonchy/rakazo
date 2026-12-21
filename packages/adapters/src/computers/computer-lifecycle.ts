@@ -59,7 +59,6 @@ import {
   restoreComputerWorkspace,
 } from "./computer-workspace.js";
 import { computerTimeUsedUp, startComputerRun } from "./sandbox/computer-credits.js";
-import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
@@ -213,7 +212,9 @@ export async function provisionComputer(
     deps.sandbox.isRunning
   ) {
     // The execution probe can renew the current provider deadline before reconnect.
-    if (await sandboxAllowanceUsedUp(deps, existing)) throw new SandboxAllowanceUsedError();
+    // Modified by Agental: the same check as at start, so credits are asked where they pay.
+    const liveUsedUp = await computerTimeUsedUp(deps, existing, null);
+    if (liveUsedUp) throw new SandboxAllowanceUsedError(liveUsedUp);
     const ref: ComputerRef = {
       ...toComputerRef(existing),
       ownConnection: existing.ownConnection,

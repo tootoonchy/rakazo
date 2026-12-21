@@ -17,7 +17,6 @@ import {
   WorkspaceSaveFailedError,
   WorkspaceTooLargeError,
 } from "@rakazo/adapter-kit";
-import { COMPUTER_ALLOWANCE_USED_ERROR } from "@rakazo/contracts";
 import { controlAfterPause, RELEASED_CONTROL, stoppedComputer, withAbort } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -50,7 +49,6 @@ import { announceComputerStatus } from "./computer-status-events.js";
 import { checkpointComputerWorkspace, sleepDeferReason } from "./computer-workspace.js";
 import { LINUX_BACKGROUND_HOLDERS } from "./linux-background-holders.js";
 import { computerTimeUsedUp } from "./sandbox/computer-credits.js";
-import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
@@ -340,7 +338,7 @@ export async function touchRunningComputer(
   const ref = toComputerRef(computer);
   if (
     activeLimitReached(deps.sandbox, ref, computer.runningSince) ||
-    (await sandboxAllowanceUsedUp(deps, computer))
+    (await computerTimeUsedUp(deps, computer, null)) !== null
   ) {
     scheduleComputerSleep(deps.jobs, computer.id, new Date(Date.now()));
     return;
@@ -369,7 +367,7 @@ export async function sleepComputerIfIdle(
   if (renewHold) {
     const until = computer.awakeUntil;
     if (computer.state !== "running" || !until || until.getTime() <= Date.now()) return;
-    if (!(await sandboxAllowanceUsedUp(deps, computer))) {
+    if ((await computerTimeUsedUp(deps, computer, null)) === null) {
       scheduleHoldRenewal(deps.jobs, computer.id, until);
       await sendHeldHeartbeat(deps.sandbox, toComputerRef(computer));
       return;
@@ -686,7 +684,7 @@ export async function sleepComputerIfIdle(
       deps,
       computer,
       `computer-allowance:${computer.id}:${computer.runningSince?.toISOString() ?? ""}`,
-      `${usedUp ?? COMPUTER_ALLOWANCE_USED_ERROR} The computer was saved and stopped.`,
+      `${usedUp} The computer was saved and stopped.`,
     );
 }
 
