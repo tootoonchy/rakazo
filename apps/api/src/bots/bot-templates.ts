@@ -160,7 +160,7 @@ export async function createBotFromTemplate<PreparedKey>(
     digest: requestDigest({ templateId: template.id }),
     name: input.name ?? template.name,
     description: template.description,
-    // Modified by Agental: Agental Bots start as their role's character.
+    // Modified by Agental: Agental Bots start as their role's robot.
     ...agentalBotAvatar(template.id),
     selection: {
       instructions: ["instructions"],

@@ -5,6 +5,11 @@ notice. The Agental theme bundles the Inter typeface, Copyright (c) 2016 The
 Inter Project Authors, under the SIL Open Font License, Version 1.1
 (packages/contracts/src/brand/theme/fonts/Inter-LICENSE.txt).
 
+The Agental bot template avatars (packages/core/src/bots/agental-bot-avatars.ts)
+are rendered with DiceBear, https://www.dicebear.com/, Copyright (c) 2024
+Florian Körner, under the MIT License (text below), from the "Bottts" design by
+Pablo Stanley, https://bottts.com/, free for personal and commercial use.
+
 Rakazo includes third-party code under the notices below.
 
 Importing a Grok Bot (packages/core/src/agent-import/grok-bot.ts) adapts the

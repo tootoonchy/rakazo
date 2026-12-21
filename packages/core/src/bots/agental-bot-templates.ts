@@ -1,6 +1,5 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import type { BotAvatarSet, BotTemplate } from "@rakazo/contracts";
-import { wardrobeValue } from "@rakazo/contracts";
+import type { BotTemplate } from "@rakazo/contracts";
 
 /**
  * Agental Bots: ready-made roles for running a startup, listed before the general templates.
@@ -452,35 +451,3 @@ export const AGENTAL_BOT_TEMPLATES: readonly BotTemplate[] = [
     apps: ["notion", "github"],
   },
 ];
-
-/** The illustrated character each Agental Bot is drawn as: a role color holding its tool. */
-const AGENTAL_BOT_AVATAR_SET: BotAvatarSet = "matte";
-
-const AVATARS: Record<string, string> = {
-  "agental-chief-of-staff": wardrobeValue("#A97EFE", {
-    prop: "calendar",
-    hat: "none",
-    outfit: "pilot",
-  }),
-  "agental-content": wardrobeValue("#FF5EB1", { prop: "camera", hat: "none", outfit: "pilot" }),
-  "agental-marketing": wardrobeValue("#FF781C", { prop: "rocket", hat: "none", outfit: "pilot" }),
-  "agental-sales": wardrobeValue("#00C972", { prop: "mail", hat: "none", outfit: "pilot" }),
-  "agental-operations": wardrobeValue("#2A92FE", { prop: "globe", hat: "none", outfit: "pilot" }),
-  "agental-legal": wardrobeValue("#A27952", { prop: "book", hat: "none", outfit: "pilot" }),
-  "agental-finance": wardrobeValue("#FFAF38", { prop: "chart", hat: "none", outfit: "pilot" }),
-  "agental-support": wardrobeValue("#1CC3B0", {
-    prop: "coffee",
-    hat: "headphones",
-    outfit: "pilot",
-  }),
-  "agental-recruiting": wardrobeValue("#FF3E51", { prop: "search", hat: "none", outfit: "pilot" }),
-  "agental-product": wardrobeValue("#94A3B8", { prop: "code", hat: "none", outfit: "pilot" }),
-};
-
-/** The avatar a bot made from this template starts with; undefined for other templates. */
-export function agentalBotAvatar(
-  templateId: string,
-): { color: string; avatarSet: BotAvatarSet } | undefined {
-  const color = AVATARS[templateId];
-  return color ? { color, avatarSet: AGENTAL_BOT_AVATAR_SET } : undefined;
-}

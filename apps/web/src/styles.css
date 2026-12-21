@@ -167,3 +167,14 @@ body,
     transform: scale(1.12);
   }
 }
+
+/* Modified by Agental: the Agental Bots' robots bob in the template gallery. */
+@keyframes agental-bot-bob {
+  0%,
+  100% {
+    transform: translateY(1px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(2deg);
+  }
+}
