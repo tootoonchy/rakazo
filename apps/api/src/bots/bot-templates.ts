@@ -23,6 +23,8 @@ import {
   renameSkillMd,
 } from "@rakazo/core";
 import { availableInSpace, Prisma, runAsSystemInTransaction } from "@rakazo/db";
+// Modified by Agental: an Agental Bot gets its project's tools, like the starter bots.
+import { linkProjectTools } from "../service/project-tools.js";
 import type { AgentImportServices, Built } from "./agent-import.js";
 import { savedTimeZone, writeImportedBot } from "./agent-import.js";
 import { requestDigest } from "./agent-import-digest.js";
@@ -274,7 +276,11 @@ export async function createBotFromTemplate<PreparedKey>(
       });
     },
   };
-  return writeImportedBot(services, actor, request, signal);
+  const made = await writeImportedBot(services, actor, request, signal);
+  if (template.id.startsWith("agental-")) {
+    await linkProjectTools(services.prisma, actor.spaceId, made.bot.id);
+  }
+  return made;
 }
 
 function escapeRegExp(value: string): string {
