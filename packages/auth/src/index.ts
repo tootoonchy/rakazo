@@ -270,8 +270,8 @@ export function authRateLimitOptions(
 }
 
 export function createAuth(prisma: PrismaClient, env: AuthEnv) {
-  if (env.passwordAuth === false && !env.oidc)
-    throw new Error("Password auth requires OIDC when disabled");
+  if (env.passwordAuth === false && !env.oidc && !env.social?.providers.length)
+    throw new Error("Disabling password auth requires OIDC, Google or Apple sign-in");
   // A failed lookup still sends the email, in the asking browser's language.
   const emailLocaleOf: EmailLocaleOf = async (account, headers) => {
     try {
@@ -287,9 +287,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     prisma,
     env.directoryProvisioning,
   );
-  // SSO-only deployments keep every email credential closed, codes included.
   const emailCodeSignIn = Boolean(env.email) && env.passwordAuth !== false;
-  // SSO-only deployments keep the identity provider as the only way in.
   const relyingParty =
     env.passwordAuth === false
       ? null
@@ -536,7 +534,6 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       socialCallbackProtection(),
       signedBearer,
       expo(),
-      // SSO-only deployments keep the identity provider as the only way in.
       ...(env.passwordAuth !== false
         ? [phonePairing(prisma, { enabled: env.phonePairingEnabled === true })]
         : []),
