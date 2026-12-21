@@ -16,7 +16,7 @@ import {
 } from "@rakazo/core";
 import { botTemplateCopy } from "@rakazo/i18n/bot-template-copy";
 import { cronLabels } from "@rakazo/i18n/cron";
-import { BotAvatar, Button, SectionHeading, Spinner } from "@rakazo/ui-web";
+import { Button, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -47,16 +47,17 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
-  // Modified by Agental: Agental Bots show the character the bot starts as.
+  // Modified by Agental: Agental Bots show the robot the bot starts as, bobbing gently.
   const avatar = agentalBotAvatar(id);
   if (avatar)
     return (
-      <BotAvatar
-        color={avatar.color}
-        avatarSet={avatar.avatarSet}
-        identity={id}
-        size={large ? 72 : 56}
-        activity="idle"
+      <img
+        alt=""
+        aria-hidden
+        src={avatar.color}
+        width={large ? 72 : 56}
+        height={large ? 72 : 56}
+        className="shrink-0 motion-safe:animate-[agental-bot-bob_3.2s_ease-in-out_infinite]"
       />
     );
   const Icon = ICONS[id] ?? LayoutTemplate;
