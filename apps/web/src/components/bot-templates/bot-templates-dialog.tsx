@@ -8,6 +8,7 @@ import type {
 } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
 import {
+  agentalBotAvatar,
   botTemplateApps,
   botTemplateInstructionsText,
   botTemplateSkillText,
@@ -15,31 +16,21 @@ import {
 } from "@rakazo/core";
 import { botTemplateCopy } from "@rakazo/i18n/bot-template-copy";
 import { cronLabels } from "@rakazo/i18n/cron";
-import { Button, SectionHeading, Spinner } from "@rakazo/ui-web";
+import { BotAvatar, Button, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   Bot as BotIcon,
-  Boxes,
   Check,
   ChevronDown,
-  ClipboardList,
   Clock,
-  Cog,
   GitPullRequest,
-  Handshake,
   Inbox,
   LayoutTemplate,
-  LifeBuoy,
-  PenLine,
-  Scale,
   ScrollText,
   Sun,
   Telescope,
-  TrendingUp,
-  UserPlus,
-  Wallet,
 } from "lucide-react";
 import { useId, useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -53,20 +44,21 @@ const ICONS: Record<string, LucideIcon> = {
   "inbox-triage": Inbox,
   "pr-reviewer": GitPullRequest,
   "topic-watch": Telescope,
-  // Modified by Agental: the Agental Bots.
-  "agental-chief-of-staff": ClipboardList,
-  "agental-content": PenLine,
-  "agental-marketing": TrendingUp,
-  "agental-sales": Handshake,
-  "agental-operations": Cog,
-  "agental-legal": Scale,
-  "agental-finance": Wallet,
-  "agental-support": LifeBuoy,
-  "agental-recruiting": UserPlus,
-  "agental-product": Boxes,
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
+  // Modified by Agental: Agental Bots show the character the bot starts as.
+  const avatar = agentalBotAvatar(id);
+  if (avatar)
+    return (
+      <BotAvatar
+        color={avatar.color}
+        avatarSet={avatar.avatarSet}
+        identity={id}
+        size={large ? 72 : 56}
+        activity="idle"
+      />
+    );
   const Icon = ICONS[id] ?? LayoutTemplate;
   return (
     <span
