@@ -150,7 +150,15 @@ One deployment can serve several projects. agental.com is the default hub (the s
 a hub in `SERVICE_HUBS`:
 
 ```json
-[{ "id": "startupvisa", "secret": "<32+ characters>", "url": "https://.../ticket-events", "hubSecret": "<32+ characters>", "toolsUrl": "https://.../tools" }]
+[
+  {
+    "id": "startupvisa",
+    "secret": "<32+ characters>",
+    "url": "https://.../ticket-events",
+    "hubSecret": "<32+ characters>",
+    "toolsUrl": "https://.../tools"
+  }
+]
 ```
 
 - `secret` is the hub's own service API key, used by no other hub. `url` with `hubSecret` (ticket changes) and

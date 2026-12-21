@@ -44,7 +44,7 @@ import {
   subscribedPlan,
 } from "../lib/billing/billing";
 import { buyPlayPlan, playOffers } from "../lib/billing/play-purchase";
-import { usePurchasesAllowed } from "../lib/billing/store-billing";
+import { allowsWebCheckout, offersPlayPlan } from "../lib/billing/store-billing";
 import { endCallBeforeSessionEnd } from "../lib/calls/call-session";
 import { useDateLocale } from "../lib/i18n/i18n";
 import { FORM_COLUMN_WIDTH } from "../lib/layout/adaptive-layout";
@@ -91,7 +91,7 @@ export default function Paywall() {
   const [plan, setPlan] = useState<Plan>("byok");
   const [amount, setAmount] = useState<Amount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
   const [interval, setByokInterval] = useState<ByokInterval>("month");
-  const purchasesAllowed = usePurchasesAllowed();
+  const webCheckout = allowsWebCheckout();
   const leaving = useRef(false);
   const deletion = useAccountDeletion();
   const organizations = useOrganizations(!dismissible).data;
@@ -131,7 +131,7 @@ export default function Paywall() {
     if (!planPicked.current) {
       planPicked.current = true;
       if (
-        purchasesAllowed &&
+        webCheckout &&
         dismissible &&
         currentPlan(status) === "byok" &&
         !status.byokFreeUntil &&
@@ -143,9 +143,9 @@ export default function Paywall() {
     // from Billing, an organization that already has access is here to change plans.
     if (status.access && !dismissible)
       setStarted((current) => current ?? (status.funding === "credits" ? "credits" : "byok"));
-  }, [status, dismissible, purchasesAllowed]);
+  }, [status, dismissible, webCheckout]);
 
-  const showPlay = status?.storeBilling === "google-play" && !purchasesAllowed;
+  const showPlay = offersPlayPlan(status);
   const trialAvailable = Boolean(status?.trialAvailable);
   const offers = useScreenQuery(
     {
@@ -162,7 +162,7 @@ export default function Paywall() {
       send,
     ) => {
       const { before, plan, amount, interval } = input;
-      if (!purchasesAllowed) {
+      if (!webCheckout) {
         if (!store) return before;
         const next = await buyPlayPlan(store[interval].token, send);
         if (!next) return before;
@@ -240,18 +240,33 @@ export default function Paywall() {
       ) : (
         <MenuView
           actions={[
-            ...organizationSwitchActions(organizations),
-            ...(deletableOrganization
+            ...(organizationSwitchActions(organizations).length
               ? [
                   {
-                    id: "delete-organization",
-                    title: t`Delete organization`,
-                    attributes: { destructive: true },
+                    id: "organizations",
+                    title: "",
+                    displayInline: true,
+                    subactions: organizationSwitchActions(organizations),
                   },
                 ]
               : []),
             { id: "sign-out", title: t`Sign out` },
-            { id: "delete", title: t`Delete account` },
+            {
+              id: "delete-menu",
+              title: t`Delete`,
+              subactions: [
+                ...(deletableOrganization
+                  ? [
+                      {
+                        id: "delete-organization",
+                        title: t`Delete organization`,
+                        attributes: { destructive: true },
+                      },
+                    ]
+                  : []),
+                { id: "delete", title: t`Delete account`, attributes: { destructive: true } },
+              ],
+            },
           ]}
           onPressAction={({ nativeEvent }) => {
             if (pending || deletion.pending) return;
@@ -341,7 +356,7 @@ export default function Paywall() {
               {t`Free until ${ph({ date: freeUntil })}`}
             </Text>
           ) : null}
-          {canTryCredits && purchasesAllowed ? (
+          {canTryCredits && webCheckout ? (
             <Text style={[styles.lead, { color: tokens.mutedForeground }]}>
               {t`You can try Rakazo with your credits. When they run out, connect your own AI or buy more credits.`}
             </Text>
@@ -388,7 +403,7 @@ export default function Paywall() {
     </View>
   );
 
-  if (!purchasesAllowed && !store && !status.storeManaged)
+  if (!webCheckout && !store && !status.storeManaged)
     return notice(t`No plan yet`, t`Plans can't be bought in this app.`, null);
 
   // A new plan would bill beside the overdue one, so only the billing portal is offered.

@@ -78,6 +78,11 @@ export function useShellSettings({
   // Modified by Agental: the credit alert offers the billing settings, so it lives where they open.
   useCreditAlert(() => openSettings("billing"));
 
+  useEffect(
+    () => desktopBridge()?.settings?.onComputer?.(() => openSettingsRef.current("live")),
+    [],
+  );
+
   // An import's setup checklist re-checks on each thread refresh, so refresh once setup closes.
   const importSetupOpen = useRef(false);
   useEffect(() => {

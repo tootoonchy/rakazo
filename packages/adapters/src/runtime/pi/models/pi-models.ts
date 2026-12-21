@@ -1,6 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type {
   CompatibleEndpointPreset,
   ModelCatalogEntry,
@@ -31,6 +30,7 @@ import {
 import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
 import { MODEL_CONNECT_TIMEOUT_MS } from "../pi-runtime-limits.js";
 import { highestOutputRate } from "../usage/pi-usage.js";
+import { piBuiltinModels } from "./pi-builtin-models.js";
 import { LOCAL_PROVIDER_ID, registerLocalProvider } from "./pi-local-provider.js";
 import { applyPiModelCompatibility } from "./pi-model-compat.js";
 import { loadProviderOAuth } from "./pi-oauth.js";
@@ -54,6 +54,7 @@ export type PiCatalogEntry = {
   auth: PiCatalogAuth;
   oauthLabel?: string;
   authHint?: string;
+  keyPlaceholder?: string;
   subscription: boolean;
   signIn?: ModelOAuthSignInMode;
   signInSetup?: ModelCatalogEntry["signInSetup"];
@@ -272,7 +273,7 @@ function buildPiCatalog(): PiCatalogEntry[] {
   pricedCatalogKeys.clear();
   catalogOutputPrices.clear();
   const models = registerOpenAiCompatibleCatalog(
-    registerLocalProvider(applyPiModelCompatibility(builtinModels())),
+    registerLocalProvider(applyPiModelCompatibility(piBuiltinModels())),
   );
   const entries: PiCatalogEntry[] = [];
   for (const provider of models.getProviders()) {
@@ -321,6 +322,7 @@ function buildPiCatalog(): PiCatalogEntry[] {
         oauthLabel,
         authHint:
           provider.id === OPENAI_COMPATIBLE_PROVIDER_ID ? "Custom server" : signInMeta?.hint,
+        ...(definition?.keyPlaceholder ? { keyPlaceholder: definition.keyPlaceholder } : {}),
         subscription,
         signIn: signInMeta?.mode,
         signInSetup: signInMeta?.setup,

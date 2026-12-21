@@ -229,8 +229,8 @@ function DeploymentMessagingDialog({
     onSaved: async () => {
       toast.success(t`Saved`);
       setValues({});
-      await onSaved();
       onClose();
+      await onSaved();
     },
     failed: t`Couldn't save messaging settings`,
   });
@@ -261,7 +261,7 @@ function DeploymentMessagingDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) {
+        if (!next && !saveConfig.pending) {
           setValues({});
           onClose();
         }

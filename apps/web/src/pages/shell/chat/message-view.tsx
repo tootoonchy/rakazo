@@ -29,6 +29,7 @@ import { ComputerCard } from "../../../components/computers/ComputerCard";
 import { ErrorBoundary, SectionLoadFailed } from "../../../components/ErrorBoundary";
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
+import { ChatBubble } from "../../../components/messages/ChatBubble";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
@@ -42,7 +43,6 @@ import {
   ToolSteps,
 } from "../../../components/messages/ToolActivityDisclosure";
 import { PageBlockCard } from "../../../components/pages/PageBlockCard";
-import { SkillDraftCard } from "../../../components/teach/SkillDraftCard";
 import {
   isToolOnlyNarration,
   renderableMessageBlocks,
@@ -84,6 +84,10 @@ const McpAppCard = lazyComponent(() =>
 
 const ToolQuestionCard = lazyComponent(() =>
   import("../../../components/messages/ToolQuestionCard").then((module) => module.ToolQuestionCard),
+);
+
+const SkillDraftCard = lazyComponent(() =>
+  import("../../../components/teach/SkillDraftCard").then((module) => module.SkillDraftCard),
 );
 
 const PhoneCallCard = lazyComponent(() =>
@@ -183,7 +187,7 @@ export const MessageView = memo(function MessageView({
   rpc: ReturnType<typeof createSpaceRpc>;
   showToolActivity: boolean;
   onReply: (message: ThreadMessage) => void;
-  onMarkUnread: (message: ThreadMessage) => void;
+  onMarkUnread?: (message: ThreadMessage) => void;
   markedUnread?: boolean;
   onReact: (message: ThreadMessage, reaction: MessageReaction) => Promise<void>;
 }) {
@@ -271,6 +275,7 @@ export const MessageView = memo(function MessageView({
         onReply={onReply}
         onMarkUnread={onMarkUnread}
         markedUnread={markedUnread}
+        pageTarget={isLive ? undefined : artifactTarget}
         skipImageTarget={meId && message.author?.id === meId ? artifactTarget : undefined}
         onReact={onReact}
         speech={
@@ -358,11 +363,7 @@ export const MessageView = memo(function MessageView({
         {messageContext}
         <div className="relative w-fit max-w-full [@media(hover:none)]:w-full">
           <div className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full">
-            <div
-              data-testid="message-bot-bubble"
-              className="max-w-full space-y-2.5 rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
-              dir="auto"
-            >
+            <ChatBubble speaker="bot" className="space-y-2.5">
               {visibleNarrationBlocks.map((block, i) => {
                 if (block.kind === "thinking") {
                   return (
@@ -407,7 +408,7 @@ export const MessageView = memo(function MessageView({
                 }
                 return null;
               })}
-            </div>
+            </ChatBubble>
           </div>
           {hoverActions}
         </div>
@@ -529,15 +530,11 @@ export const MessageView = memo(function MessageView({
                 key={i}
                 className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full"
               >
-                <div
-                  data-testid="message-bot-bubble"
-                  className="max-w-full rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
-                  dir="auto"
-                >
+                <ChatBubble speaker="bot">
                   <ChatMarkdown streaming renderMention={renderMention} onOpenPage={openPage}>
                     {block.text}
                   </ChatMarkdown>
-                </div>
+                </ChatBubble>
               </div>
             );
           }
@@ -548,7 +545,7 @@ export const MessageView = memo(function MessageView({
               botId && !message.id.startsWith("subagent:")
                 ? () => rpc.threads.stopHelper({ botId, messageId: message.id })
                 : undefined;
-            return <SubagentCard key={i} block={block} onStop={onStop} />;
+            return <SubagentCard key={i} message={message} block={block} onStop={onStop} />;
           }
           if (block.kind === "child_bot") {
             return (
@@ -763,21 +760,15 @@ export const MessageView = memo(function MessageView({
                 className="relative flex w-fit max-w-full items-end justify-end gap-1.5 [@media(hover:none)]:w-full [@media(hover:none)]:flex-wrap"
               >
                 {i === firstTextIndex ? pointMark : null}
-                <div
-                  data-testid="message-user-bubble"
-                  data-quote-message-id={quoteMessageId}
-                  className={cn(
-                    "max-w-full whitespace-pre-wrap wrap-anywhere rounded-2xl px-4 py-2.5 text-body-lg",
-                    pointPanel && "point-bubble",
-                    author
-                      ? "bg-muted text-foreground/90"
-                      : "bg-chat-user text-chat-user-foreground",
-                  )}
-                  dir="auto"
+                <ChatBubble
+                  speaker="user"
+                  quoteMessageId={quoteMessageId}
+                  otherAuthor={Boolean(author)}
+                  className={pointPanel ? "point-bubble" : undefined}
                 >
                   {i === firstTextIndex ? quoteWells : null}
                   <LinkifiedText onOpenPage={openPage}>{block.text}</LinkifiedText>
-                </div>
+                </ChatBubble>
                 {i === hoverAnchorIndex ? hoverActions : null}
               </div>
             );
@@ -788,17 +779,13 @@ export const MessageView = memo(function MessageView({
                 key={i}
                 className="relative flex w-fit max-w-full justify-start [@media(hover:none)]:w-full [@media(hover:none)]:flex-wrap"
               >
-                <div
-                  data-testid="message-bot-bubble"
-                  className="max-w-full rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
-                  dir="auto"
-                >
+                <ChatBubble speaker="bot">
                   <div data-quote-message-id={quoteMessageId}>
                     <ChatMarkdown renderMention={renderMention} onOpenPage={openPage}>
                       {block.text}
                     </ChatMarkdown>
                   </div>
-                </div>
+                </ChatBubble>
                 {i === hoverAnchorIndex ? hoverActions : null}
               </div>
             );
@@ -825,9 +812,15 @@ export const MessageView = memo(function MessageView({
                 {block.outgoingDraft ? (
                   <OutgoingDraftCard
                     block={block}
-                    message={message}
-                    target={artifactTarget}
-                    canAnswer={canAnswer}
+                    canAnswer={canAnswer && Boolean(message.runId)}
+                    onAnswer={(answer, client) =>
+                      client.threads.answer({
+                        ...artifactTarget,
+                        runId: message.runId!,
+                        messageId: message.id,
+                        answer,
+                      })
+                    }
                   />
                 ) : (
                   <AskCard
@@ -852,7 +845,15 @@ export const MessageView = memo(function MessageView({
           if (block.kind === "skill_draft") {
             return (
               <div key={`${i}:${block.skillId}`} className="flex justify-start">
-                <SkillDraftCard block={block} onRefresh={onRefresh} onAddRoutine={onAddRoutine} />
+                <ErrorBoundary fallback={<SectionLoadFailed />}>
+                  <Suspense fallback={null}>
+                    <SkillDraftCard
+                      block={block}
+                      onRefresh={onRefresh}
+                      onAddRoutine={onAddRoutine}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             );
           }

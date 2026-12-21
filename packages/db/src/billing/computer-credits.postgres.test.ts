@@ -82,8 +82,8 @@ dbTests("computer time taken from credits", () => {
 
     // The run ends fifteen minutes later: only those fifteen minutes are left to take.
     await system.computerRun.update({ where: { id: runId }, data: { endedAt: after(45) } });
-    await chargeEndedComputerRuns(prisma, id);
-    await chargeEndedComputerRuns(prisma);
+    await chargeEndedComputerRuns(prisma, id, after(50));
+    await chargeEndedComputerRuns(prisma, undefined, after(50));
     expect(await balance()).toBe(9_700_000n);
     expect(
       (await system.computerRun.findUniqueOrThrow({ where: { id: runId } })).creditedThroughAt,
