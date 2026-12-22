@@ -155,6 +155,7 @@ export const DEFAULT_MONTHLY_CREDIT_AMOUNT = MODEL_CREDIT_AMOUNTS[0];
 export const ModelCreditAmountSchema = z.union(
   MODEL_CREDIT_AMOUNTS.map((amount) => z.literal(amount)),
 );
+export type ModelCreditAmount = z.infer<typeof ModelCreditAmountSchema>;
 /** An amount a purchase or monthly plan may already carry, retired ones included. */
 export const HeldCreditAmountSchema = z.union(
   [...MODEL_CREDIT_AMOUNTS, ...RETIRED_MODEL_CREDIT_AMOUNTS].map((amount) => z.literal(amount)),
@@ -162,9 +163,12 @@ export const HeldCreditAmountSchema = z.union(
 export type HeldCreditAmount = z.infer<typeof HeldCreditAmountSchema>;
 
 /** The amounts to pick from, keeping a plan's retired amount so it still shows as chosen. */
-export function creditAmountChoices(current: HeldCreditAmount): HeldCreditAmount[] {
-  const offered: HeldCreditAmount[] = [...MODEL_CREDIT_AMOUNTS];
-  return offered.includes(current) ? offered : [...offered, current];
+export function creditAmountChoices(
+  current: HeldCreditAmount,
+  offered: readonly ModelCreditAmount[] = MODEL_CREDIT_AMOUNTS,
+): HeldCreditAmount[] {
+  const choices: HeldCreditAmount[] = [...offered];
+  return choices.includes(current) ? choices : [...choices, current];
 }
 
 /** Which native app checkout returns to, when it should leave the browser. */
@@ -217,6 +221,8 @@ export const BillingStatusSchema = z.object({
    * not credits. Absent from older servers, where all of it is credits.
    */
   monthlyPlatformFeeCents: z.number().int().nonnegative().optional(),
+  /** The credit amounts the organization may buy now. Absent from older servers, which offer all. */
+  creditAmounts: z.array(ModelCreditAmountSchema).optional(),
   /** Monthly price of the own-key plan, as subscribed when the organization has it; `null` when free. */
   byokPriceCents: z.number().int().positive().nullable().optional(),
   /** How often `byokPriceCents` bills. Absent from older servers, which bill monthly. */
@@ -326,6 +332,13 @@ export function creditAlertLevel(leftUsd: number | null, usedUsd: number): Credi
   if (leftUsd <= 0) return 100;
   const percent = (usedUsd / (usedUsd + leftUsd)) * 100;
   return percent >= 80 ? 80 : percent >= 50 ? 50 : null;
+}
+
+/** The credit amounts to offer, as the server allows them. */
+export function offeredCreditAmounts(
+  status: Pick<BillingStatus, "creditAmounts"> | null | undefined,
+): readonly ModelCreditAmount[] {
+  return status?.creditAmounts ?? MODEL_CREDIT_AMOUNTS;
 }
 
 /** A subscription that stopped for want of a payment: it resumes from the billing portal. */
