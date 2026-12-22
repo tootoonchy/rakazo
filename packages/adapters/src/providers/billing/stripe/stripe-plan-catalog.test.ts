@@ -114,6 +114,10 @@ describe("plan catalog", () => {
     ]);
     expect(catalog[0]!.metadata).toEqual({ platform_fee_cents: "5000", credits: "15000" });
     expect(catalogMatchesBilling()).toBe(true);
+    // A new customer can start on the Operator plan.
+    expect(BRANDS.agental.firstPurchaseMaxCents).toBeGreaterThanOrEqual(
+      catalog[0]!.prices[0]!.amountCents,
+    );
   });
 
   it("creates every product and price once, and nothing on a second run", async () => {

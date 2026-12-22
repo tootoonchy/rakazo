@@ -1,10 +1,12 @@
 import type { ModelCreditAmount } from "@rakazo/contracts";
 import { MODEL_CREDIT_AMOUNTS } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 
 /** Large first purchases are often reversed, so an organization that has not paid yet buys less. */
-const FIRST_PURCHASE_MAX_CENTS = 10_000;
+// Modified by Agental: the limit is the brand's, so its own plans can be a first purchase.
+const FIRST_PURCHASE_MAX_CENTS = BRAND.firstPurchaseMaxCents;
 /** Referral rewards and access grants are stored as purchases but were never paid for. */
 const UNPAID_PURCHASE_PREFIXES = ["purchase:referral_", "purchase:grant_"];
 

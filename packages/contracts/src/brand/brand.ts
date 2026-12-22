@@ -33,6 +33,8 @@ export type Brand = {
    * It takes Standard's place, the plan every organization starts on.
    */
   ownKeyPlan: ByokTierTerms | null;
+  /** The most an organization that has not paid yet may spend on credits, in cents. */
+  firstPurchaseMaxCents: number;
 };
 
 /** The name the upstream code and its translation catalogs are written in. */
@@ -64,6 +66,7 @@ const UPSTREAM: Brand = {
   upstreamPromos: true,
   source: { name: UPSTREAM_NAME, url: "https://github.com/elie222/rakazo", license: "Apache-2.0" },
   ownKeyPlan: null,
+  firstPurchaseMaxCents: 10_000,
 };
 
 const AGENTAL: Brand = {
@@ -96,6 +99,8 @@ const AGENTAL: Brand = {
     computerAllowanceCents: 4000,
     computerSize: "xlarge",
   },
+  // The Operator plan is $200 a month, and it is what a new customer starts on.
+  firstPurchaseMaxCents: 20_000,
 };
 
 /** Set by the web build (`define` in apps/web/vite.config.ts); absent everywhere else. */
