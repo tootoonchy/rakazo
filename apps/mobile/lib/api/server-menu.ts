@@ -1,6 +1,7 @@
 import type { MenuAction } from "@expo/ui/community/menu";
 import { ph, t } from "@lingui/core/macro";
 import { MAX_SIGNED_IN_ACCOUNTS } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { defaultApiBase, displaySavedServer, usesCustomApiBase } from "./endpoint";
 import type { SavedServer } from "./saved-servers";
 import type { ParkedAccount, SignedInAccount } from "./server-sessions";
@@ -80,4 +81,18 @@ export function serverMenuActions(
     },
     { id: ADD_SERVER, title: titles.addServer, image: "plus" },
   ];
+}
+
+type InboxAccount = Pick<ParkedAccount, "apiBase" | "email">;
+
+export function inboxAccountTitle(account: InboxAccount, accounts: readonly InboxAccount[]) {
+  // Modified by Agental: the default server is named after the brand.
+  const server =
+    account.apiBase === defaultServer.apiBase ? BRAND.name : displaySavedServer(account.apiBase);
+  const email =
+    account.email &&
+    accounts.some((other) => other.apiBase === account.apiBase && other.email !== account.email)
+      ? account.email
+      : undefined;
+  return { server, email };
 }

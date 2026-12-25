@@ -29,7 +29,11 @@ import { getLogger } from "@rakazo/logging";
 import { activeCodingAgent } from "../cloud-agents/coding-agent-activity.js";
 import { RemoteDiskAgentHomeStore } from "../storage/home-remote-disk.js";
 import { diskUpdate, measureComputerDisk } from "./computer-disk.js";
-import { suspensionWindow } from "./computer-execution-lease.js";
+import {
+  liveComputerExecutionLeases,
+  noBlockingExecutionLease,
+  suspensionWindow,
+} from "./computer-execution-lease.js";
 import {
   activeLimitReached,
   idleState,
@@ -356,9 +360,11 @@ export async function sleepComputerIfIdle(
     events: ThreadEvents;
   },
   computerId: string,
-  renewHold = false,
+  mode: "idle" | "renew" | "shutdown" = "idle",
 ): Promise<void> {
-  if (!renewHold && !computerIdleSleepEnabled()) return;
+  const renewHold = mode === "renew";
+  const shuttingDown = mode === "shutdown";
+  if (mode === "idle" && !computerIdleSleepEnabled()) return;
   let computer = await loadComputer(deps.prisma, computerId);
   if (!computer?.providerRef || !mayNeedSleep(computer)) return;
   // Native computers have no provisioned runtime to suspend; Electron owns their lifetime.
@@ -411,22 +417,26 @@ export async function sleepComputerIfIdle(
   // A computer the provider did not just confirm as running may already be stopped: its run is
   // then closed at the moment it was last seen, so no time is taken past that here. The time up
   // to its end is taken when the run closes.
-  const usedUp = await computerTimeUsedUp(deps, computer, running === false ? null : checkedAt);
-  const allowanceUsed = renewHold || usedUp !== null;
+  const usedUp = shuttingDown
+    ? null
+    : await computerTimeUsedUp(deps, computer, running === false ? null : checkedAt);
+  const allowanceUsed = !shuttingDown && (renewHold || usedUp !== null);
   const limitReached =
-    allowanceUsed || activeLimitReached(deps.sandbox, ref, computer.runningSince);
+    !shuttingDown &&
+    (allowanceUsed || activeLimitReached(deps.sandbox, ref, computer.runningSince));
+  const ignoreHolds = allowanceUsed || shuttingDown;
   const runHold = async (): Promise<SleepHold | undefined> => {
-    if (allowanceUsed) return;
+    if (ignoreHolds) return;
     const run = await findComputerHoldingRun(deps.prisma, holder, activeControl && !limitReached);
     if (run) return run.status === "waiting_takeover" ? "takeover" : "computer_run";
   };
-  const policy = idleState(deps.sandbox, ref, computer, allowanceUsed, activeControl);
+  const policy = idleState(deps.sandbox, ref, computer, ignoreHolds, activeControl);
   const backgroundWorkCap = policy.phase === "inspect" ? policy.until : undefined;
   const backgroundWorkLimited =
     policy.phase === "restricted" ||
     (backgroundWorkCap != null && Date.now() >= backgroundWorkCap.getTime());
   const backgroundHold = async (): Promise<SleepHold | undefined> => {
-    if (allowanceUsed) return;
+    if (ignoreHolds) return;
     if (!backgroundWorkLimited) {
       const work = await inspectBackgroundWork(deps.sandbox, ref, ctx, computerId);
       if (work !== "idle") return work === "active" ? "background_work" : "background_work_unknown";
@@ -434,7 +444,7 @@ export async function sleepComputerIfIdle(
     if (await activeCodingAgent(deps.sandbox, ref, ctx, sandboxIdleMs())) return "coding_agent";
   };
   const graceEndsAt = () =>
-    allowanceUsed || activeControl || deps.sandbox.billsWhileRunning?.(ref) === true
+    ignoreHolds || activeControl || deps.sandbox.billsWhileRunning?.(ref) === true
       ? Promise.resolve(null)
       : takeoverGraceEndsAt(deps.prisma, holder);
   const logHold = (reason: SleepHold, phase: "before_checkpoint" | "after_checkpoint") => {
@@ -485,7 +495,10 @@ export async function sleepComputerIfIdle(
       maintenanceId: null,
       providerRef: computer.providerRef,
       updatedAt: computer.updatedAt,
-      executionLeases: await noBlockingExecutionLease(deps.prisma, computerId, checkpointedAt),
+      // On shutdown the turns have ended; a lease still live belongs to one that was killed.
+      ...(!shuttingDown && {
+        executionLeases: await noBlockingExecutionLease(deps.prisma, computerId, checkpointedAt),
+      }),
     },
     data: { state: "suspending", updatedAt: checkpointedAt, homeBackupPendingAt: checkpointedAt },
   });
@@ -564,6 +577,7 @@ export async function sleepComputerIfIdle(
     }
   } catch (error) {
     if (isSandboxGoneError(error)) return clearGone();
+    if (shuttingDown) return failed(error);
     if (isSandboxPausedError(error)) {
       checkpoint = "paused";
       // Finish the stop. A sleeping guest keeps its mount token until it can flush.
@@ -662,7 +676,13 @@ export async function sleepComputerIfIdle(
     getLogger().warn("computer.suspend_superseded", { "computer.id": computerId });
     return;
   }
-  const reason = allowanceUsed ? "allowance" : limitReached ? "active_limit" : "idle";
+  const reason = shuttingDown
+    ? "stopped"
+    : allowanceUsed
+      ? "allowance"
+      : limitReached
+        ? "active_limit"
+        : "idle";
   await recordComputerRunEnd(deps.prisma, computer, paused ? "gone" : reason);
   await endTeachingWithLease(deps, computer.spaceId, computer.controlLeaseId);
   getLogger().info("computer.suspended", {
@@ -901,37 +921,6 @@ async function findComputerHoldingRun(
     },
     select: { status: true },
   });
-}
-
-function liveComputerExecutionLeases(prisma: PrismaClient, computerId: string, now: Date) {
-  return prisma.computerExecutionLease.findMany({
-    where: { computerId, expiresAt: { gt: now } },
-    select: { runId: true, fence: true },
-  });
-}
-
-/**
- * A live execution lease means a run is using the computer, except the one a run waiting for
- * takeover keeps for up to a day so no other bot takes its screen. Once the idle check has
- * found that the waiting run no longer holds the computer, that lease must not hold it either.
- * The fence lets a run that resumes in the meantime block the claim again.
- */
-async function noBlockingExecutionLease(prisma: PrismaClient, computerId: string, now: Date) {
-  const leases = await liveComputerExecutionLeases(prisma, computerId, now);
-  const waiting =
-    leases.length === 0
-      ? []
-      : await prisma.run.findMany({
-          where: { id: { in: leases.map((lease) => lease.runId) }, status: "waiting_takeover" },
-          select: { id: true },
-        });
-  const heldForTakeover = leases.filter((lease) => waiting.some((run) => run.id === lease.runId));
-  return {
-    none: {
-      expiresAt: { gt: now },
-      ...(heldForTakeover.length > 0 ? { NOT: heldForTakeover } : {}),
-    },
-  };
 }
 
 /** When the newest takeover request of a run still waiting on this computer stops holding it. */

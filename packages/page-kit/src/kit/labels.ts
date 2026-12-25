@@ -1,4 +1,5 @@
 import type { AppLocaleSchema } from "@rakazo/contracts";
+import { brandCatalog } from "@rakazo/contracts/brand";
 import { createContext, useContext } from "react";
 import { ar } from "./locales/ar.js";
 import { de } from "./locales/de.js";
@@ -142,7 +143,8 @@ export function wordsFor(tag: string | undefined): Words {
     return format.format(value);
   };
   const plurals = new Intl.PluralRules(intl);
-  const messages = PAGE_MESSAGES[locale];
+  // Modified by Agental: the kit's words name the brand.
+  const messages = brandCatalog(PAGE_MESSAGES[locale]);
   const t = (label: LabelKey, vars: Record<string, string | number> = {}) => {
     const message = messages[label] ?? en[label];
     const count = vars.count;
