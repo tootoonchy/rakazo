@@ -69,6 +69,19 @@ Set on the Railway service. Values are never committed.
 | Desktop phone access and browsing through a desktop                                                    | Per-person choices in the desktop app, off by default. Nothing is switched on for them here.                                                                                                                                                                                                                                                  |
 | `RAKAZO_API_MEMORY_LIMIT`, `RAKAZO_WORKER_MEMORY_LIMIT`, `POSTGRES_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | Not used: they belong to upstream's Compose files. On Railway the service's own memory limit applies to the one container that runs API, worker and web together, and Postgres is a service of its own.                                                                                                                                       |
 
+### Settings since upstream 0.41 and 0.42
+
+| Name                                                      | Set to                                                                                                                                                                                                                     |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                                    |
+| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                                         |
+| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                                 |
+| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                                              |
+| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant.                   |
+
+Passkeys now need a fingerprint, face or PIN check, both to add one and to sign in. Someone whose
+security key has no PIN sets one on the key or signs in another way.
+
 The remote MCP presets that need no integration provider are left available. The existing
 integration provider setup is not changed.
 
