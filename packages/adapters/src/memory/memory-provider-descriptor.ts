@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SemanticMemoryProvider } from "@rakazo/adapter-kit";
 import type { MemoryProviderDescriptor, ProviderSettingsField } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 
 /** One memory provider: everything the factory, Settings and tests read about it. */
 export interface MemoryProviderDefinition {
@@ -87,4 +88,37 @@ export function serviceTarget(settings: Record<string, string>, defaultMode?: "c
   if (mode === "cloud") return "cloud";
   // Clients drop trailing slashes, so they name the same server.
   return `${mode ?? ""} ${settings.baseUrl?.trim().replace(/\/+$/, "") ?? ""}`;
+}
+
+export function withNoteIndex(definition: MemoryProviderDefinition): MemoryProviderDefinition {
+  return {
+    ...definition,
+    settings: {
+      ...definition.settings,
+      fields: [
+        ...definition.settings.fields,
+        {
+          key: "indexNotes",
+          kind: "toggle",
+          required: true,
+          default: "false",
+          advanced: true,
+          label: "Send new durable notes for search",
+          // Modified by Agental: the note names the brand.
+          description: `The provider keeps copies even after you edit or delete notes in ${BRAND.name}.`,
+        },
+      ],
+    },
+    async prepare(settings, credentials, options) {
+      const prepared = await definition.prepare(settings, credentials, options);
+      if (settings.indexNotes === "true") prepared.settings.indexNotes = "true";
+      return prepared;
+    },
+    create(settings, credentials, version) {
+      const provider = definition.create(settings, credentials, version);
+      return settings.indexNotes === "true"
+        ? Object.assign(provider, { indexNotes: true })
+        : provider;
+    },
+  };
 }

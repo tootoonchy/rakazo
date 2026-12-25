@@ -57,3 +57,6 @@ the change, so a conflict is easy to recognise.
 - A few links still open upstream's site: the operator-only Admin page (upgrade guide), the docs a
   bot reads to answer how-to questions, the plugin and integration pages, and the welcome email's
   download links.
+- The Chrome extension for browser session sync (`apps/chrome`, off unless `BROWSER_SYNC_ENABLED=true`)
+  and the Mac app's foreground-control panel still say the upstream name. Neither ships with this
+  white-label yet.

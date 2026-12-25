@@ -1,8 +1,4 @@
-import { BRAND } from "@rakazo/contracts/brand";
 import type { Hono } from "hono";
-
-/** Modified by Agental: package of the Android app (apps/mobile/app.json, as the brand ships it). */
-const ANDROID_PACKAGE = BRAND.appIds.android;
 
 /**
  * Which native apps can use this server's passkeys: only those the domain vouches for
@@ -21,7 +17,11 @@ export function nativePasskeys(
 /** Each association file exists only when the deployment names its apps. */
 export function mountAppAssociation(
   app: Hono,
-  env: { passkeyAppleAppIds: string[]; passkeyAndroidCertFingerprints: string[] },
+  env: {
+    passkeyAppleAppIds: string[];
+    passkeyAndroidCertFingerprints: string[];
+    passkeyAndroidPackage: string;
+  },
 ) {
   app.get("/.well-known/apple-app-site-association", (c) => {
     if (!env.passkeyAppleAppIds.length) return c.notFound();
@@ -34,7 +34,7 @@ export function mountAppAssociation(
         relation: ["delegate_permission/common.get_login_creds"],
         target: {
           namespace: "android_app",
-          package_name: ANDROID_PACKAGE,
+          package_name: env.passkeyAndroidPackage,
           sha256_cert_fingerprints: env.passkeyAndroidCertFingerprints,
         },
       },
