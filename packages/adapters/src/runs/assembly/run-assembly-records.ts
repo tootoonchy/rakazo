@@ -273,7 +273,15 @@ export async function loadRunRecords(
   const threadPromise = deps.prisma.thread.findUniqueOrThrow({
     where: { id: run.threadId },
     // Two members are enough to tell a shared Space from a personal one.
-    include: { space: { select: { memberships: { select: { id: true }, take: 2 } } } },
+    // Modified by Agental: the organization carries the project the Space belongs to.
+    include: {
+      space: {
+        select: {
+          memberships: { select: { id: true }, take: 2 },
+          organization: { select: { id: true, metadata: true } },
+        },
+      },
+    },
   });
   const historyLimit =
     historyReach === "recent" ? ROUTINE_RECENT_MESSAGES : LEGACY_HISTORY_WINDOW_SIZE;

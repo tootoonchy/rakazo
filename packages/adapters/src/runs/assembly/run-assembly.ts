@@ -1,4 +1,4 @@
-import { projectContextForSpace, withReadCache } from "@rakazo/db";
+import { projectContextOf, withReadCache } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
@@ -169,7 +169,7 @@ async function assemble(services: RunExecutorServices, hold: RunHold, timing: As
     media,
   });
   timing.stage("prompt_fallbacks");
-  const [prompt, fallbacks, projectContext] = await Promise.all([
+  const [prompt, fallbacks] = await Promise.all([
     timing.measure("prompt_build", () =>
       buildTurnPrompt(hold, {
         timing,
@@ -192,8 +192,6 @@ async function assemble(services: RunExecutorServices, hold: RunHold, timing: As
       }),
     ),
     fallbacksPromise,
-    // Modified by Agental: the project this Space belongs to, when its owner system described one.
-    bestEffort("load project context", projectContextForSpace(hold.deps.prisma, hold.run.spaceId)),
     model.recordModelWrite,
   ]);
   timing.stage("lease_check");
@@ -212,7 +210,8 @@ async function assemble(services: RunExecutorServices, hold: RunHold, timing: As
     ctx,
     prompt,
     fallbacks,
-    projectContext,
+    // Modified by Agental: the project this Space belongs to, when its owner system described one.
+    projectContext: projectContextOf(records.thread.space?.organization),
   };
 }
 

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem } from "../database/row-security.js";
-import { projectContextForSpace, setProjectContext } from "./project-context.js";
+import { projectContextOf, setProjectContext } from "./project-context.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -12,6 +12,13 @@ describePostgres("project context (PostgreSQL)", () => {
   const organizationId = `project-context-${process.pid}-${Date.now()}`;
   const spaceId = `${organizationId}-side`;
   let system: PrismaClient;
+  const projectContextForSpace = async (id: string) => {
+    const space = await system.space.findUnique({
+      where: { id },
+      select: { organization: { select: { id: true, metadata: true } } },
+    });
+    return projectContextOf(space?.organization);
+  };
   let close: () => Promise<void>;
 
   beforeAll(async () => {
@@ -45,8 +52,8 @@ describePostgres("project context (PostgreSQL)", () => {
     ) as unknown;
 
   it("has none until the project is described", async () => {
-    expect(await projectContextForSpace(system, spaceId)).toBeUndefined();
-    expect(await projectContextForSpace(system, "no-such-space")).toBeUndefined();
+    expect(await projectContextForSpace(spaceId)).toBeUndefined();
+    expect(await projectContextForSpace("no-such-space")).toBeUndefined();
   });
 
   it("stores the project beside what the organization already keeps there", async () => {
@@ -55,7 +62,7 @@ describePostgres("project context (PostgreSQL)", () => {
       name: "Blue Kettle",
       phase: "planning",
     });
-    expect(await projectContextForSpace(system, spaceId)).toEqual({
+    expect(await projectContextForSpace(spaceId)).toEqual({
       type: "store",
       name: "Blue Kettle",
       phase: "planning",
@@ -78,7 +85,7 @@ describePostgres("project context (PostgreSQL)", () => {
       name: "Blue Kettle Co",
       phase: null,
     });
-    expect(await projectContextForSpace(system, spaceId)).toEqual({
+    expect(await projectContextForSpace(spaceId)).toEqual({
       type: "store",
       name: "Blue Kettle Co",
     });
@@ -89,9 +96,9 @@ describePostgres("project context (PostgreSQL)", () => {
       where: { id: organizationId },
       data: { metadata: JSON.stringify({ project: { type: 7 } }) },
     });
-    expect(await projectContextForSpace(system, spaceId)).toBeUndefined();
+    expect(await projectContextForSpace(spaceId)).toBeUndefined();
     await setProjectContext(system, organizationId, { type: "academy", name: "Sourdough" });
-    expect(await projectContextForSpace(system, spaceId)).toEqual({
+    expect(await projectContextForSpace(spaceId)).toEqual({
       type: "academy",
       name: "Sourdough",
     });
