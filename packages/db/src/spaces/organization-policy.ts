@@ -14,17 +14,25 @@ export const organizationPolicySelect = {
   allowPermanentApprovals: true,
 } as const satisfies Record<keyof OrganizationPolicy, true>;
 
-type OrganizationPolicyDb = Pick<PrismaClient, "space"> &
+export type OrganizationDb = Pick<PrismaClient, "space"> &
   Partial<Pick<PrismaClient, "$queryRaw" | "$connect">>;
 
-export async function organizationPolicyForSpace(
-  db: OrganizationPolicyDb,
+type SpaceOrganization = OrganizationPolicy & { id: string; metadata: string | null };
+
+/**
+ * The organization a Space belongs to: its policy, and the text the project context is read from.
+ * Modified by Agental: one read serves both, so a turn does not query the same row twice.
+ */
+export async function organizationForSpace(
+  db: OrganizationDb,
   spaceId: string,
-): Promise<OrganizationPolicy> {
-  return cachedRead(db, `organizationPolicyForSpace:${spaceId}`, async () => {
+): Promise<SpaceOrganization> {
+  return cachedRead(db, `organizationForSpace:${spaceId}`, async () => {
     if (typeof db.$queryRaw === "function" && typeof db.$connect === "function") {
-      const rows = await db.$queryRaw<OrganizationPolicy[]>`
+      const rows = await db.$queryRaw<SpaceOrganization[]>`
         SELECT
+          o.id,
+          o.metadata,
           o."allowGuests",
           o."allowPersonalMcp",
           o."allowCustomApis",
@@ -41,10 +49,20 @@ export async function organizationPolicyForSpace(
     }
     const { organization } = await db.space.findUniqueOrThrow({
       where: { id: spaceId },
-      select: { organization: { select: organizationPolicySelect } },
+      select: {
+        organization: { select: { ...organizationPolicySelect, id: true, metadata: true } },
+      },
     });
     return organization;
   });
+}
+
+export async function organizationPolicyForSpace(
+  db: OrganizationDb,
+  spaceId: string,
+): Promise<OrganizationPolicy> {
+  const { id: _id, metadata: _metadata, ...policy } = await organizationForSpace(db, spaceId);
+  return policy;
 }
 
 export async function setOrganizationPolicy(

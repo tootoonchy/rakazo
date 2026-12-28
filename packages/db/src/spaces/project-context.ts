@@ -2,6 +2,8 @@
 import * as z from "zod";
 import type { PrismaClient } from "../database/client.js";
 import { readJsonColumn } from "../database/json-column.js";
+import type { OrganizationDb } from "./organization-policy.js";
+import { organizationForSpace } from "./organization-policy.js";
 
 /**
  * What the system that owns a project says about it: its kind, its name and where it stands.
@@ -40,14 +42,15 @@ function contextOf(organization: { id: string; metadata: string | null }) {
 
 /** The project a Space belongs to, when its owner system has described one. */
 export async function projectContextForSpace(
-  prisma: Pick<PrismaClient, "space">,
+  prisma: OrganizationDb,
   spaceId: string,
 ): Promise<ProjectContext | undefined> {
-  const space = await prisma.space.findUnique({
-    where: { id: spaceId },
-    select: { organization: { select: { id: true, metadata: true } } },
-  });
-  return space?.organization ? contextOf(space.organization) : undefined;
+  try {
+    return contextOf(await organizationForSpace(prisma, spaceId));
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "P2025") return undefined;
+    throw error;
+  }
 }
 
 /**
