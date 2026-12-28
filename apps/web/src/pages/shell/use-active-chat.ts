@@ -1,4 +1,5 @@
 import type { Bot, Group } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { chatSnoozed, chatUserBubbleColors } from "@rakazo/core";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { desktopBridge } from "../../lib/platform/desktop";
@@ -35,7 +36,8 @@ export function useActiveChat({
         bots.find((b) => !chatSnoozed(b, now)) ??
         bots[0]);
   const userBubble = useMemo(
-    () => (active ? chatUserBubbleColors(active.color, active.id) : undefined),
+    // Modified by Agental: the Humanic look keeps every bubble matte black, whatever the bot's color.
+    () => (active && !BRAND.themed ? chatUserBubbleColors(active.color, active.id) : undefined),
     [active?.color, active?.id],
   );
   const activeGroup = groups.find((group) => group.id === groupId);

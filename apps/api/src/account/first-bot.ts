@@ -1,5 +1,7 @@
 import type { Actor, Bot } from "@rakazo/contracts";
 import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
+import { HUMANIC_CHIEF } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -24,6 +26,8 @@ export type FirstBotDeps = {
   introduce: (actor: Actor, bot: Bot) => Promise<void>;
   /** Posts the focus choice while the thread is still idle and no intro run asks instead. */
   promptFocus: (actor: Actor, botId: string) => Promise<void>;
+  /** Makes the brand's other starting bots, when it has them. Nothing runs until the person asks. */
+  createTeam?: (actor: Actor) => Promise<void>;
 };
 
 /**
@@ -66,10 +70,12 @@ async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string 
   try {
     bot = await deps.createBot(actor, {
       name: FIRST_BOT_NAME,
-      description: "",
-      instructions: "",
+      description: BRAND.bots === "humanic" ? HUMANIC_CHIEF.description : "",
+      instructions: BRAND.bots === "humanic" ? HUMANIC_CHIEF.instructions : "",
       notifyOnFinish: true,
-      color: BOT_COLOR_LIST.find((color) => color.id === "orange")?.hex,
+      color: BOT_COLOR_LIST.find(
+        (color) => color.id === (BRAND.bots === "humanic" ? "gray" : "orange"),
+      )?.hex,
       spawnKey: FIRST_BOT_SPAWN_KEY,
     });
   } catch (error) {
@@ -77,6 +83,8 @@ async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string 
     if (error instanceof BotCreationLockedError) return null;
     throw error;
   }
+  // The team first, so Chief's greeting is the newest chat. A bot that fails is still in Templates.
+  if (deps.createTeam) await bestEffort("starting team", deps.createTeam(actor));
   // Each runs at most once per thread, and in this order: the focus card waits for an intro run
   // that is already committed, so a concurrent call cannot leave both openers. A Chief that is
   // only found is left as it is, since whoever created it greets it.

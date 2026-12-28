@@ -34,120 +34,104 @@ await p.signupSurvey.upsert({
   create: { userId: me.userId, use: "work" },
   update: {},
 });
-for (const bot of await call<Bot[]>("bots/list"))
-  await call("bots/remove", { botId: bot.id, deleteMemories: false });
-await call("spaces/update", { spaceId: me.spaceId, name: "Northside Coffee" }).catch((e) =>
-  console.log("space", String(e)),
-);
-
-const team = [
-  ["Chief of Staff", "Keeps the week on track and the other bots coordinated"],
-  ["Content Marketer", "Drafts posts, articles and newsletters in your voice"],
-  ["Sales Rep", "Finds warm leads and prepares every follow-up"],
-  ["Researcher", "Reads the market and cites every source"],
-  ["Product Manager", "Turns feedback into a short, clear plan"],
-  ["Customer Support", "Answers customers and flags what needs you"],
-  ["Bookkeeper", "Sorts receipts and prepares the month-end numbers"],
-] as const;
-const bots: Record<string, Bot> = {};
-for (const [name, description] of team)
-  bots[name] = await call<Bot>("bots/create", {
-    name,
-    description,
-    instructions: description,
-    notifyOnFinish: true,
-  });
-const group = await call<Bot>("groups/create", {
-  name: "Launch team",
-  botIds: [bots["Chief of Staff"].id, bots["Content Marketer"].id, bots["Sales Rep"].id],
+// A second person right after signing up, exactly as the product leaves them.
+const fresh = await ensureUser(b.apiUrl, "fresh@example.com", "demo-password-1234", "Alex Kim");
+const freshMe = await rpc<{ userId: string }>(b.apiUrl, fresh.headers, "me", {});
+await ensurePlan({
+  apiUrl: b.apiUrl,
+  headers: fresh.headers,
+  prisma: p,
+  complete: b.completeCheckout,
+  userId: freshMe.userId,
+  trial: true,
 });
+await p.signupSurvey.create({ data: { userId: freshMe.userId, use: "work" } });
+await rpc(b.apiUrl, fresh.headers, "onboarding/firstBot", {});
+const freshBots = await rpc<Bot[]>(b.apiUrl, fresh.headers, "bots/list", {});
+console.log(
+  "CHECKLIST",
+  JSON.stringify(await rpc(b.apiUrl, fresh.headers, "onboarding/checklist", {})),
+);
+console.log("NEW ACCOUNT", freshBots.map((bot) => bot.name).join(", "));
+
+await call("onboarding/firstBot");
+const bots: Record<string, Bot> = Object.fromEntries(
+  (await call<Bot[]>("bots/list")).map((bot) => [bot.name, bot]),
+);
+const group = await call<Bot>("groups/create", {
+  name: "Episode 12",
+  botIds: ["Chief", "Podcast Producer", "Social Media Manager"].map((name) => bots[name]!.id),
+});
+await p.message.deleteMany({ where: { threadId: bots.Chief!.threadId } });
 
 const user = (threadId: string, text: string) =>
   createThreadMessage(p, { threadId, role: "user", blocks: [{ kind: "text", text }] });
 const say = (bot: Bot, blocks: MessageBlock[], threadId = bot.threadId) =>
   createThreadMessage(p, { threadId, role: "bot", botId: bot.id, blocks });
-const C = bots["Chief of Staff"],
-  M = bots["Content Marketer"],
-  S = bots["Sales Rep"],
-  R = bots["Researcher"],
-  P = bots["Product Manager"],
-  Q = bots["Customer Support"],
-  K = bots["Bookkeeper"];
+const C = bots.Chief!,
+  P = bots["Podcast Producer"]!,
+  M = bots["Social Media Manager"]!,
+  R = bots.Researcher!,
+  N = bots["News Editor"]!,
+  B = bots["Brand Strategist"]!,
+  S = bots["AEO & SEO Specialist"]!,
+  W = bots["Article Writer"]!,
+  G = bots["Guest Booker"]!;
 
-await say(K, [{ kind: "text", text: "42 receipts sorted. Three have no category yet." }]);
-await say(P, [{ kind: "text", text: "The pricing page plan is ready to review." }]);
-await user(Q.threadId, "Anything urgent today?");
-await say(Q, [
-  {
-    kind: "text",
-    text: "Two refund requests are waiting for your yes. Everything else is answered.",
-  },
-]);
-await user(R.threadId, "Which cafes nearby sell wholesale beans?");
-await say(R, [
-  { kind: "text", text: "I found 14 within five miles. Nine list a wholesale price online." },
-]);
-await user(S.threadId, "Who should I follow up with this week?");
-await say(S, [{ kind: "text", text: "12 warm leads. I drafted a note for each of the top five." }]);
-await user(M.threadId, "Draft three posts for the winter blend.");
-await say(M, [
-  { kind: "text", text: "Three drafts are ready: a story, a tip and a customer quote." },
-]);
-await user(group.threadId, "The winter blend goes on sale Thursday. What is left?");
-await say(
-  M,
-  [{ kind: "text", text: "The announcement is written. I need one photo of the new bag." }],
-  group.threadId,
-);
-await say(
-  S,
-  [{ kind: "text", text: "Five wholesale buyers asked for samples. I have their addresses." }],
-  group.threadId,
-);
+// Sample content only: made-up people, episodes and numbers.
+const text = (value: string): MessageBlock[] => [{ kind: "text", text: value }];
+await say(G, text("Three guests fit the pricing topic. The invites are drafted."));
+await say(W, text("The article from episode 11 is ready. Six quotes, all checked."));
+await user(S.threadId, "What should I answer next?");
+await say(S, text("People ask how much a new clinic should charge. You are not cited there yet."));
+await user(B.threadId, "Does the new bio sound like me?");
+await say(B, text("Almost. Two lines sound like an advert, so I rewrote them."));
+await say(N, text("Three stories today. One is worth your take."));
+await user(R.threadId, "What should I know about Thursday's guest?");
+await say(R, text("The brief is ready. Four sources and one claim I could not confirm."));
+await user(M.threadId, "Make posts from episode 11.");
+await say(M, text("Five drafts are ready. Each one links to the episode."));
+await user(P.threadId, "What should episode 12 be about?");
+await say(P, text("Pricing your first offer. Listeners asked about it four times."));
+await user(group.threadId, "Episode 12 comes out Thursday. What is left?");
+await say(P, text("The show notes are done. I need your yes on the title."), group.threadId);
+await say(M, text("Five posts are drafted. Each uses a quote from the recording."), group.threadId);
 await say(
   C,
-  [
-    {
-      kind: "text",
-      text: "Two things are left, the photo and your yes on the price. I put both on the board.",
-    },
-  ],
+  text("Two things are left, the title and the first post. I put both on the board."),
   group.threadId,
 );
 
 await user(C.threadId, "Good morning. What needs me this week?");
-await say(C, [
-  {
-    kind: "text",
-    text: [
+await say(
+  C,
+  text(
+    [
       "Three things need you. The rest is moving.",
       "",
       "**Needs you**",
       "",
-      "1. Approve the winter blend price",
-      "2. Pick a photo for Thursday's post",
-      "3. Say yes or no to two refunds",
+      "1. Record three answers about pricing",
+      "2. Pick a title for episode 12",
+      "3. Approve the invite to Thursday's guest",
       "",
       "| Work | Who | Due |",
       "| --- | --- | --- |",
-      "| Winter blend announcement | Content Marketer | Wed |",
-      "| Follow up with 12 leads | Sales Rep | Thu |",
-      "| Month-end numbers | Bookkeeper | Fri |",
+      "| Show notes for episode 12 | Podcast Producer | Wed |",
+      "| Five posts from the episode | Social Media Manager | Thu |",
+      "| Article on pricing | Article Writer | Fri |",
     ].join("\n"),
-  },
-]);
-await user(C.threadId, "Keep the price at $18. Can you tell the wholesale list?");
+  ),
+);
+await user(C.threadId, "Go with the title about the first price. Can you invite the guest?");
 await say(C, [
-  {
-    kind: "text",
-    text: "Done, the price is set to $18. Here is the email. It goes to 24 people on the wholesale list.",
-  },
+  { kind: "text", text: "The title is set. Here is the invite, written by Guest Booker." },
   {
     kind: "ask",
     approvalEffectId: "demo-mail",
-    text: "Send this email to the wholesale list?",
+    text: "Send this invite to the guest?",
     detail:
-      "The winter blend is here. It is $18 a bag and ships from Thursday. Reply with how many you would like and I will hold them for you.",
+      "Your talk on empty hours stayed with me. Would you answer one question on my show: what did you charge your first client, and why? It takes about ten minutes, and you can record it whenever suits you.",
     detailFormat: "text",
     status: "pending",
     actions: [
@@ -175,17 +159,17 @@ for (const [bot, name, prompt, cron] of routines)
 await p.user.update({ where: { id: me.userId }, data: { labs: ["board"] } });
 const board = await ensureBoard(p, me.spaceId);
 const tickets: [string, string, Bot][] = [
-  ["Pick a photo for Thursday's post", "todo", M],
-  ["Compare three shipping rates", "todo", R],
-  ["Reply to the farmers market", "todo", S],
-  ["Follow up with 12 warm leads", "doing", S],
-  ["Write the winter blend announcement", "doing", M],
-  ["Month-end numbers", "doing", K],
-  ["Pricing page plan", "review", P],
-  ["Two refund requests", "review", Q],
-  ["Set the winter blend price", "done", C],
-  ["List wholesale cafes nearby", "done", R],
-  ["Update the opening hours", "done", Q],
+  ["Pick a photo for episode 12", "todo", B],
+  ["Find a guest for episode 13", "todo", G],
+  ["Answer the question about no-shows", "todo", S],
+  ["Write show notes for episode 12", "doing", P],
+  ["Draft five posts from the episode", "doing", M],
+  ["Research Thursday's guest", "doing", R],
+  ["Article on pricing a first offer", "review", W],
+  ["One-page brand guide", "review", B],
+  ["Weekly visibility review", "done", S],
+  ["News brief for Monday", "done", N],
+  ["Publish show notes for episode 11", "done", P],
 ];
 for (const [title, status, bot] of tickets)
   await p.$transaction(async (tx) => {
@@ -206,8 +190,8 @@ for (const [scope, bot, path, content] of [
   [
     "user",
     null,
-    "business.md",
-    "# Northside Coffee\n\n- A small roaster with one cafe and 24 wholesale customers.\n- Posts are friendly and short.\n",
+    "show.md",
+    "# The show\n\n- Ten-minute answers for people who run small clinics.\n- Posts are friendly and short.\n",
   ],
   ["bot", C.id, "preferences.md", "# Preferences\n\n- Briefs stay under 15 lines.\n"],
 ] as const)

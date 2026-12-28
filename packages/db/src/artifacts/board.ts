@@ -5,6 +5,7 @@ import {
   TicketStatusSchema,
   ticketRef,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type {
   Board as BoardRow,
   Prisma,
@@ -22,7 +23,10 @@ export async function ensureBoard(prisma: PrismaClient, spaceId: string): Promis
     select: { name: true },
   });
   const name = space?.name.trim() || "Board";
-  await prisma.board.createMany({ data: [{ spaceId, name }], skipDuplicates: true });
+  await prisma.board.createMany({
+    data: [{ spaceId, name, ...(BRAND.ticketPrefix ? { ticketPrefix: BRAND.ticketPrefix } : {}) }],
+    skipDuplicates: true,
+  });
   return prisma.board.findUniqueOrThrow({ where: { spaceId } });
 }
 

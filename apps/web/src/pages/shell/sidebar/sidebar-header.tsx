@@ -97,7 +97,7 @@ export function SidebarHeader({
             <WindowChrome besideRail={rail} />
           )
         ) : null}
-        {mini || hasWindowChrome ? toggle : <BrandMark name={BRAND.name} />}
+        {mini || hasWindowChrome ? toggle : <BrandMark name={BRAND.name} mark={BRAND.mark} />}
       </div>
       {/* Fits beside the macOS window controls at the narrowest sidebar width. */}
       <div className={`relative flex items-center ${mini ? "flex-col gap-1" : ""}`}>

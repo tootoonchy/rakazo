@@ -1,7 +1,7 @@
 import type { Actor } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import { getOnboardingChecklist } from "./onboarding-checklist.js";
+import { getOnboardingChecklist, ownOnboardingWork } from "./onboarding-checklist.js";
 
 const actor: Actor = {
   spaceId: "space-1",
@@ -208,5 +208,15 @@ describe("getOnboardingChecklist", () => {
       const result = await getOnboardingChecklist({ prisma, billingEnabled: false }, actor, now);
       expect(result.steps.find((step) => step.id === "connect_app")?.completed).toBe(true);
     }
+  });
+});
+
+describe("ownOnboardingWork", () => {
+  it("does not reward a Humanic account for the team it was given", () => {
+    expect(ownOnboardingWork("humanic")).toEqual({
+      bot: { agentImports: { none: { importKey: { startsWith: "template:humanic-" } } } },
+      routine: { active: true },
+    });
+    expect(ownOnboardingWork("agental")).toEqual({ bot: {}, routine: {} });
   });
 });

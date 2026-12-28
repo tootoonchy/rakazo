@@ -968,7 +968,7 @@ export function AuthFrame({
           <div className={surface ? "flex w-full flex-col items-center" : "contents"}>
             {/* Modified by Agental: a brand with its own look shows its own mark here. */}
             {BRAND.themed ? (
-              <BrandMark name={BRAND.name} />
+              <BrandMark name={BRAND.name} mark={BRAND.mark} />
             ) : (
               <LogoAvatar
                 size={74}

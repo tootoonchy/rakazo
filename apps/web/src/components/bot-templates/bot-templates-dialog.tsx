@@ -8,11 +8,11 @@ import type {
 } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
 import {
-  agentalBotAvatar,
   botTemplateApps,
   botTemplateInstructionsText,
   botTemplateSkillText,
   formatCron,
+  templateBotAvatar,
 } from "@rakazo/core";
 import { botTemplateCopy } from "@rakazo/i18n/bot-template-copy";
 import { cronLabels } from "@rakazo/i18n/cron";
@@ -49,7 +49,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
   // Modified by Agental: Agental Bots show the face the bot starts with.
-  if (agentalBotAvatar(id)) return <TemplateFace id={id} size={large ? 76 : 48} />;
+  if (templateBotAvatar(id)) return <TemplateFace id={id} size={large ? 76 : 48} />;
   const Icon = ICONS[id] ?? LayoutTemplate;
   return (
     <span

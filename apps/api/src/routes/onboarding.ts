@@ -5,6 +5,7 @@ import {
   signupSurveyAsksTeamSize,
   signupSurveyPersonProperties,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { assertThreadVisible } from "@rakazo/db";
 import { ensureFirstBot } from "../account/first-bot.js";
 import {
@@ -15,16 +16,21 @@ import {
   startOnboarding,
 } from "../account/onboarding.js";
 import { getOnboardingChecklist } from "../account/onboarding-checklist.js";
+import { createTemplateTeam } from "../bots/bot-templates.js";
 import { enqueueBotIntroRun } from "./bots.js";
 import type { RouterContext } from "./context.js";
 
 export function onboardingRoutes(ctx: RouterContext) {
-  const { deps, onboardingDeps, repos, authed } = ctx;
+  const { deps, onboardingDeps, agentImportServices, repos, authed } = ctx;
   const firstBotDeps = {
     prisma: deps.prisma,
     createBot: repos.createBot,
     introduce: (actor: Actor, bot: Bot) => enqueueBotIntroRun(deps, actor, bot),
     promptFocus: (actor: Actor, botId: string) => promptFocus(onboardingDeps, actor, botId),
+    // Modified by Agental: a new Humanic account starts with the whole team.
+    ...(BRAND.bots === "humanic"
+      ? { createTeam: (actor: Actor) => createTemplateTeam(agentImportServices, actor) }
+      : {}),
   };
   return {
     onboarding: {

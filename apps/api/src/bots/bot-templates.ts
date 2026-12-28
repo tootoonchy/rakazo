@@ -15,15 +15,16 @@ import {
   SHARED_BOT_TEMPLATE_PREFIX,
 } from "@rakazo/contracts";
 import {
-  agentalBotAvatar,
   appConnectCard,
   BOT_TEMPLATES,
   botTemplateApps,
   buildSkillMd,
   findBotTemplate,
   renameSkillMd,
+  templateBotAvatar,
 } from "@rakazo/core";
 import { availableInSpace, Prisma, runAsSystemInTransaction } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 // Modified by Agental: an Agental Bot gets its project's tools, like the starter bots.
 import { linkProjectTools } from "../service/project-tools.js";
 import type { AgentImportServices, Built } from "./agent-import.js";
@@ -161,7 +162,7 @@ export async function createBotFromTemplate<PreparedKey>(
     name: input.name ?? template.name,
     description: template.description,
     // Modified by Agental: Agental Bots start as their role's avatar.
-    ...agentalBotAvatar(template.id),
+    ...templateBotAvatar(template.id),
     selection: {
       instructions: ["instructions"],
       memory: [],
@@ -284,6 +285,23 @@ export async function createBotFromTemplate<PreparedKey>(
     await linkProjectTools(services.prisma, actor.spaceId, made.bot.id);
   }
   return made;
+}
+
+/**
+ * One bot from every template this brand has, for a new account. They start inert, like any bot
+ * made from a template, and without app cards: Chief already asks which apps to connect.
+ */
+export async function createTemplateTeam<PreparedKey>(
+  services: AgentImportServices<PreparedKey>,
+  actor: Actor,
+): Promise<void> {
+  // One at a time: the chat list keeps the order they are made in.
+  for (const { id, name, version } of BOT_TEMPLATES) {
+    await bestEffort(
+      `starting bot ${name}`,
+      createBotFromTemplate(services, async () => [], actor, { templateId: id, version }),
+    );
+  }
 }
 
 function escapeRegExp(value: string): string {

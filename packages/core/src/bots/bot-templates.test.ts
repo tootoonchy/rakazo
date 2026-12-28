@@ -1,10 +1,18 @@
-import { BotTemplateSchema } from "@rakazo/contracts";
+import { BOT_COLOR_LIST, BotTemplateSchema } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import { looksLikeCredential } from "../agent-import/index.js";
 import { matchFeaturedConnectorId } from "../integrations/featured-connectors.js";
 import { presetFromCron } from "../routines/schedule.js";
 import { extractRoutineSkillMentions } from "../skills/agent-skill.js";
-import { BOT_TEMPLATES, findBotTemplate } from "./bot-templates.js";
+import {
+  BOT_TEMPLATES as BRAND_TEMPLATES,
+  findBotTemplate,
+  HUMANIC_BOT_TEMPLATES,
+  templateBotAvatar,
+} from "./bot-templates.js";
+
+// Tests run as one brand, so the other brand's set is checked beside it.
+const BOT_TEMPLATES = [...BRAND_TEMPLATES, ...HUMANIC_BOT_TEMPLATES];
 
 describe("bot templates", () => {
   it("each validates strictly and has a unique id", () => {
@@ -52,5 +60,28 @@ describe("bot templates", () => {
     for (const app of BOT_TEMPLATES.flatMap((template) => template.apps)) {
       expect(app === "github" || matchFeaturedConnectorId(app) !== null).toBe(true);
     }
+  });
+
+  it("keep Humanic's team out of the other brands", () => {
+    expect(BRAND_TEMPLATES.some((template) => template.id.startsWith("humanic-"))).toBe(false);
+    expect(HUMANIC_BOT_TEMPLATES.map((template) => template.name)).toEqual([
+      "Podcast Producer",
+      "Social Media Manager",
+      "Researcher",
+      "News Editor",
+      "Brand Strategist",
+      "AEO & SEO Specialist",
+      "Article Writer",
+      "Guest Booker",
+    ]);
+  });
+
+  it("give each Humanic bot its own color from the app's list", () => {
+    const hexes = HUMANIC_BOT_TEMPLATES.map(
+      (template) => templateBotAvatar(template.id)?.color.split("::")[0],
+    );
+    expect(new Set(hexes).size).toBe(HUMANIC_BOT_TEMPLATES.length);
+    const known: (string | undefined)[] = BOT_COLOR_LIST.map((color) => color.hex);
+    expect(hexes.every((hex) => known.includes(hex))).toBe(true);
   });
 });

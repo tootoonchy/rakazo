@@ -65,6 +65,12 @@ h4,
   border-radius: 0;
 }
 
+/* Humanic's mark: the one place its red is used. */
+.brand-dot {
+  border-radius: 9999px;
+  background: #aa0c12;
+}
+
 /* The thumb sits inside the track with an even gap. */
 [data-slot="switch"] {
   --gap: 2px;
