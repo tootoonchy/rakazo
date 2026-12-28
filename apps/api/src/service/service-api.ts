@@ -483,7 +483,8 @@ async function usageReport(prisma: PrismaClient, month: string, hub: Hub) {
         WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = ${COMPUTER_USAGE_PROVIDER}
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "computerCharged",
       (SELECT -SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
-        WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = 'services'
+        WHERE e."organizationId" = o.id AND e.pending = false
+          AND (e.provider = 'services' OR e.kind IN ('speech', 'image', 'video'))
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "servicesCharged",
       (SELECT SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
         WHERE e."organizationId" = o.id AND e.source LIKE 'purchase:%'

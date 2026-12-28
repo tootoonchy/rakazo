@@ -69,7 +69,7 @@ shows upstream's copy.
 - **Report.** `GET /api/v1/service/usage?month=YYYY-MM` on the service API gives, per provisioned
   project: real cost, credits taken, and credits granted from payments that month. Computer time
   is reported beside the model calls (`computer_cost_usd`, `computer_charged_usd`), and so is
-  what paid services took (`services_charged_usd`).
+  what paid services, speech, images and video took (`services_charged_usd`).
 - **Computer time from credits.** With `COMPUTER_USAGE_BILLING=credits`, a run that starts for
   an organization on credits carries its hourly rate (upstream's rates: $0.05, $0.10 or $0.20
   an hour by size, $0.20 for a provider that does not report a size). Its time is taken at each
@@ -84,19 +84,36 @@ shows upstream's copy.
 - **Paid services follow the markup.** Services a bot pays for are charged at `COST_MARKUP`
   when it is set, instead of their own fixed markup. Connector calls that cost nothing are not
   charged.
+- **Speech, images and video are paid from credits.** They take the provider's cost at
+  `COST_MARKUP`, like model calls, and count toward the daily cap. Someone on the own-key plan
+  has no included credits, so these stop there unless credits were bought or the person
+  connected a provider of their own.
 - **A bad value stops work.** A `COST_MARKUP` that is not a number from 1 to 10 raises an error
   instead of quietly charging at cost.
 
 Do not combine `COST_MARKUP` with `MODEL_CREDIT_OFFERINGS` tariffs: a tariff already replaces the
 recorded cost with a customer price, and the markup would be applied on top of it.
 
+## Prices and plans in `BILLING_CONFIGURATION`
+
+Since upstream 0.47 the plans' prices and what each includes come from `BILLING_CONFIGURATION`
+(see `docs/self-host-billing.md#billing-configuration`), not from the code. The API and the workers
+refuse to start without it once billing is configured. Both need the same value.
+
+- `COST_MARKUP` stays the one markup here. Beside it, `model`, `speech`, `image` and `video` must have
+  a `multiple` of 1: the server refuses to start on anything else, because the two would multiply.
+- Only `standard` is sold, as Own Key: 9900 cents a month, 99000 a year, `computerSize` `xlarge` and
+  `computerAllowanceCents` 4000. Its `legacyPriceCents` are the same two prices, which is what keeps
+  an own-key plan from being granted credits every month.
+- `pro`, `max` and `ultra` must be present for the file to be valid. This brand never offers them.
+
 ## The two plans, and how far configuration gets
 
-| Plan                   | Wanted                                                                         | Today                                                                                                                                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                      |
-| Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyPlan` in the brand config), in place of upstream's tiers: $99 a month with $40 of computer time. Calls on the person's key are not charged. |
-| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                      |
+| Plan                   | Wanted                                                                         | Today                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                            |
+| Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyAndCredits` in the brand config), in place of upstream's tiers: $99 a month with $40 of computer time. Calls on the person's key are not charged. |
+| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                            |
 
 ## Creating the plans in Stripe
 
@@ -123,7 +140,8 @@ where it is, with its lookup key, so the people subscribed to it keep their tier
 
 Billing finds a price by its lookup key, so no price id needs to be set anywhere. The two monthly
 prices are the ones billing asks for today. The two yearly prices are not sold by the server yet:
-it has no yearly credit plan. The own-key prices are the ones billing sells, read from the same brand config.
+it has no yearly credit plan. The own-key prices are the ones billing
+sells, read from `BILLING_CONFIGURATION`, so set it for `pnpm billing:plans` too.
 
 The $50 fee inside the Operator price is not a Stripe setting. The server takes it from each
 monthly payment when `MONTHLY_PLATFORM_FEE_CENTS` is `5000`; the product's metadata records the

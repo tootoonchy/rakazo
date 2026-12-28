@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { billingConfiguration } from "./billing-configuration.js";
+import { BRAND } from "@rakazo/contracts/brand";
+import { describe, expect, it, vi } from "vitest";
+import {
+  billingConfiguration,
+  byokTierSold,
+  requireBillingConfiguration,
+} from "./billing-configuration.js";
 
 describe("billing configuration", () => {
   const valid = billingConfiguration()!;
@@ -30,5 +35,34 @@ describe("billing configuration", () => {
       load({ ...valid, kinds: { ...valid.kinds, meeting: { unitPricesUsd: { minute: 0.02 } } } })
         ?.kinds.meeting,
     ).toEqual({ unitPricesUsd: { minute: 0.02 } });
+  });
+
+  // Modified by Agental: the server's own markup and the configuration's would multiply.
+  it("refuses a price multiple beside COST_MARKUP", () => {
+    const start = (multiple: number, markup: string) => {
+      vi.stubEnv("COST_MARKUP", markup);
+      const kinds = {
+        ...valid.kinds,
+        model: { multiple },
+        speech: { multiple: 1 },
+        image: { multiple: 1 },
+        video: { multiple: 1 },
+      };
+      vi.stubEnv("BILLING_CONFIGURATION", JSON.stringify({ ...valid, kinds }));
+      requireBillingConfiguration(true);
+    };
+    expect(() => start(3, "1")).not.toThrow();
+    expect(() => start(1, "2")).not.toThrow();
+    expect(() => start(3, "2")).toThrow("multiple 1 beside COST_MARKUP");
+  });
+
+  // Modified by Agental: a brand with one own-key plan sells no other tier.
+  it("sells only the standard tier for a brand with one own-key plan", () => {
+    const oneplan = { ...BRAND, ownKeyAndCredits: true };
+    expect([byokTierSold("standard", oneplan), byokTierSold("pro", oneplan)]).toEqual([
+      true,
+      false,
+    ]);
+    expect(byokTierSold("pro", { ...BRAND, ownKeyAndCredits: false })).toBe(true);
   });
 });
