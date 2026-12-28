@@ -16,7 +16,6 @@ import type { ChildBotBlock, PeerExchange, UserMentionTarget } from "@rakazo/cor
 import {
   accountDisplay,
   blocksWithoutQuoteComments,
-  botNameColor,
   isPeerReceiptBlocks,
   isToolActivityBlock,
   messageAuthorName,
@@ -27,7 +26,7 @@ import {
 } from "@rakazo/core";
 import { skippedImageLabel } from "@rakazo/i18n/image-skip";
 import { webTokensForAppearance } from "@rakazo/ui-tokens";
-import { BotAvatar, cn, resolvePersonaColorDef } from "@rakazo/ui-web";
+import { BotAvatar, cn } from "@rakazo/ui-web";
 import { Users } from "lucide-react";
 import { memo, Suspense, use, useCallback, useEffect, useMemo } from "react";
 import { CollaborationMarker } from "../../../components/ai/CollaborationMarker";
@@ -272,10 +271,6 @@ export const MessageView = memo(function MessageView({
   const firstTextIndex = blocks.findIndex((block) => block.kind === "text");
   const pointMark = pointPanel ? <pointPanel.Mark blocks={blocks} /> : null;
   const quotesOnly = Boolean(quoteWells) && firstTextIndex === -1;
-  const speakerColorDef = useMemo(
-    () => resolvePersonaColorDef(message.botId ?? "bot", speakerBot?.color),
-    [message.botId, speakerBot?.color],
-  );
   // Anchored below the speaker and reply line so the rail centers on the bubble itself.
   // A message with text and attachments anchors it on its first text bubble.
   const canReadAloud =
@@ -308,11 +303,7 @@ export const MessageView = memo(function MessageView({
   const messageContext = (
     <>
       {hideSenderLabel ? null : speakerName ? (
-        <div
-          className="mb-1.5 flex items-center gap-2 text-body-sm font-semibold tracking-tight"
-          dir="auto"
-          style={{ color: botNameColor(speakerColorDef.hex, surface) }}
-        >
+        <div className="mt-3 mb-1.5 flex items-center gap-2 text-body-sm font-semibold" dir="auto">
           <AvatarDownloadMenu name={speakerName}>
             <BotAvatar
               color={speakerBot?.color ?? FALLBACK_BOT_COLOR}

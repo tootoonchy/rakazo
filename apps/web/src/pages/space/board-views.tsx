@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Ticket, TicketPriority, TicketStatus } from "@rakazo/contracts";
 import { isTicketCompletedStatus, TICKET_STATUSES } from "@rakazo/contracts";
-import { Badge, Button, SectionHeading, useColumnDrag } from "@rakazo/ui-web";
+import { Badge, BotAvatar, Button, SectionHeading, useColumnDrag } from "@rakazo/ui-web";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,9 +24,9 @@ import { useTicketStatusLabels } from "./ticket-status";
 const TICKET_DRAG_TYPE = "application/x-rakazo-ticket";
 
 const badgeColors = {
-  success: { surface: "bg-success/10", dot: "bg-success" },
-  warning: { surface: "bg-warning/10", dot: "bg-warning" },
-  destructive: { surface: "bg-destructive/10", dot: "bg-destructive" },
+  success: { dot: "bg-success" },
+  warning: { dot: "bg-warning" },
+  destructive: { dot: "bg-destructive" },
 };
 
 const statusTones: Partial<Record<TicketStatus, keyof typeof badgeColors>> = {
@@ -42,7 +42,7 @@ const priorityTones: Partial<Record<TicketPriority, keyof typeof badgeColors>> =
 function TicketBadge({ tone, children }: { tone?: keyof typeof badgeColors; children: ReactNode }) {
   const colors = tone ? badgeColors[tone] : undefined;
   return (
-    <Badge variant="secondary" className={colors ? `${colors.surface} text-foreground` : undefined}>
+    <Badge variant="secondary" className="gap-1.5 bg-transparent px-0 text-foreground">
       {colors ? <span aria-hidden className={`size-1.5 rounded-full ${colors.dot}`} /> : null}
       {children}
     </Badge>
@@ -56,6 +56,16 @@ type TicketViewProps = {
   changing: boolean;
   onArchive: (id: string, archived: boolean) => void;
 };
+
+function Assignee({ bot }: { bot: Bot | undefined }) {
+  if (!bot) return null;
+  return (
+    <span className="mt-1 flex min-w-0 items-center gap-2 text-label text-muted-foreground">
+      <BotAvatar color={bot.color} avatarSet={bot.avatarSet} identity={bot.id} size={20} />
+      <span className="truncate">{bot.name}</span>
+    </span>
+  );
+}
 
 function TicketActions({
   ticket,
@@ -110,22 +120,25 @@ export function BoardColumns({
   });
 
   return (
-    <div data-testid="board-columns" className="flex min-h-full gap-3">
+    <div data-testid="board-columns" className="flex min-h-full divide-x divide-border">
       {TICKET_STATUSES.filter((status) => !openOnly || !isTicketCompletedStatus(status)).map(
         (status) => (
           <section
             key={status}
             aria-labelledby={`board-column-${status}`}
-            className={`min-w-40 flex-1 space-y-2 rounded-lg ${drag.isDropTarget(status) ? "bg-muted ring-1 ring-border" : ""}`}
+            className={`min-w-52 flex-1 space-y-2 px-3 first:ps-0 last:pe-0 ${drag.isDropTarget(status) ? "bg-muted ring-1 ring-border" : ""}`}
             {...drag.columnProps(status)}
           >
             <SectionHeading
               as="h2"
               variant="label"
               id={`board-column-${status}`}
-              className="flex px-1 py-1"
+              className="flex items-center gap-2 pb-2 text-body font-semibold text-foreground"
             >
               <TicketBadge tone={statusTones[status]}>{statuses[status]}</TicketBadge>
+              <span className="text-label font-normal text-muted-foreground tabular-nums">
+                {tickets.filter((ticket) => ticket.status === status).length}
+              </span>
             </SectionHeading>
             {tickets
               .filter((ticket) => ticket.status === status)
@@ -134,7 +147,7 @@ export function BoardColumns({
                   <button
                     type="button"
                     data-testid={`board-card-${ticket.id}`}
-                    className="flex w-full flex-col items-start gap-1 rounded-lg border bg-background p-3 text-left text-body hover:bg-muted enabled:cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex w-full flex-col items-start gap-1.5 border bg-background p-3 text-left text-body hover:bg-muted enabled:cursor-grab focus-visible:outline-2 focus-visible:outline-ring"
                     {...drag.cardProps(ticket.id)}
                     onClick={() => onOpen(ticket.id)}
                   >
@@ -148,9 +161,7 @@ export function BoardColumns({
                     </span>
                     <span className="w-full wrap-break-word font-medium">{ticket.title}</span>
                     {ticket.assigneeBotId ? (
-                      <span className="text-label text-muted-foreground">
-                        {bots.find((bot) => bot.id === ticket.assigneeBotId)?.name}
-                      </span>
+                      <Assignee bot={bots.find((bot) => bot.id === ticket.assigneeBotId)} />
                     ) : null}
                   </button>
                   <div className="absolute top-1 right-1">

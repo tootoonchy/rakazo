@@ -106,7 +106,7 @@ export function BoardPage() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+      <header className="app-drag flex flex-wrap items-center gap-2 border-b min-h-16 px-3 py-3 sm:gap-3 sm:px-5">
         {desktopBridge() ? <WindowChrome besideRail={rail} /> : null}
         <div className="flex min-w-fit flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
@@ -122,13 +122,13 @@ export function BoardPage() {
               <ChevronLeft />
             </Link>
           </IconTooltip>
-          <h1 className="font-medium">
+          <h1 className="text-heading2 font-semibold">
             <Trans>Tasks</Trans>
           </h1>
         </div>
         <OptionSelect<TicketListScope>
           aria-label={t`Filter tasks`}
-          className="app-no-drag w-auto max-w-full"
+          className="app-no-drag w-auto max-w-full max-sm:order-1 max-sm:flex-1 max-sm:basis-[calc(50%-0.25rem)]"
           value={scope}
           onValueChange={(value) => {
             const next = new URLSearchParams(params);
@@ -147,7 +147,7 @@ export function BoardPage() {
           <>
             <OptionSelect
               aria-label={t`Tasks view`}
-              className="app-no-drag w-auto max-w-full"
+              className="app-no-drag w-auto max-w-full max-sm:order-1 max-sm:flex-1 max-sm:basis-[calc(50%-0.25rem)]"
               value={view}
               onValueChange={(value) => {
                 const next = new URLSearchParams(params);
@@ -177,7 +177,7 @@ export function BoardPage() {
           {error}
         </Notice>
       ) : null}
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4">
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4 sm:p-5">
         {view === "table" || scope === "archived" ? (
           <TicketTable
             tickets={shownTickets}

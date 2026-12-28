@@ -21,11 +21,11 @@ export function ChatBubble({
       data-quote-message-id={quoteMessageId}
       dir="auto"
       className={cn(
-        "max-w-full rounded-2xl px-4 py-2.5 text-body-lg",
+        "max-w-full text-body-lg",
         speaker === "user" && "whitespace-pre-wrap wrap-anywhere",
         speaker === "bot" || tint
-          ? "bg-muted text-foreground"
-          : "bg-chat-user text-chat-user-foreground",
+          ? cn("text-foreground", tint && "px-4 py-2.5")
+          : "bg-chat-user px-4 py-2.5 text-chat-user-foreground",
         className,
       )}
       style={tint ? { backgroundColor: tint } : undefined}

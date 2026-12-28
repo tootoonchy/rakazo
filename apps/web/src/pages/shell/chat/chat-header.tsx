@@ -46,9 +46,9 @@ export function ChatHeader({
   return (
     <div
       data-testid="chat-header"
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 px-3 pt-2 pb-3 md:px-[22px] [&_button]:pointer-events-auto"
+      className="absolute inset-x-0 top-0 z-10 grid h-16 grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-background px-3 md:px-5"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 empty:hidden md:hidden">
         {macChrome ? <WindowChrome className="md:hidden" /> : null}
         <Button
           variant="floating"
@@ -64,17 +64,17 @@ export function ChatHeader({
       {/* With no bot or group the chip has nothing to open, so it is left out. */}
       {inGroup || active ? (
         <Button
-          variant="floating"
+          variant="ghost"
           size="lg"
           data-testid="bot-settings-trigger"
           aria-expanded={panelOpen}
           onClick={onTogglePanel}
-          className="app-no-drag min-w-0 gap-2 ps-1.5 pe-3.5"
+          className="app-no-drag h-12 max-w-full min-w-0 shrink justify-self-start gap-3 px-1.5"
         >
           {inGroup ? (
             <GroupAvatar
               members={activeSnapshot?.members ?? activeGroup?.members ?? []}
-              size={26}
+              size={36}
             />
           ) : active ? (
             <AvatarDownloadMenu name={active.name}>
@@ -82,16 +82,26 @@ export function ChatHeader({
                 avatarSet={active.avatarSet}
                 color={active.color}
                 identity={active.id}
-                size={26}
+                size={36}
                 status={active.status}
               />
             </AvatarDownloadMenu>
           ) : null}
-          <span className="min-w-0">
-            <span className="block truncate text-body-lg font-medium text-foreground" dir="auto">
+          <span className="min-w-0 text-start">
+            <span className="block truncate text-heading3 font-semibold text-foreground" dir="auto">
               {inGroup
                 ? (activeGroup?.name ?? activeSnapshot?.groupName ?? t`Group`)
                 : active?.name}
+            </span>
+            <span
+              className="block truncate text-label font-normal text-muted-foreground"
+              dir="auto"
+            >
+              {inGroup
+                ? (activeSnapshot?.members ?? activeGroup?.members ?? [])
+                    .map((member) => member.name)
+                    .join(", ")
+                : active?.title || active?.description}
             </span>
           </span>
         </Button>

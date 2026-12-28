@@ -467,7 +467,7 @@ export function SidebarRoster({
                           ? "mx-auto size-12 justify-center rounded-xl"
                           : compact
                             ? "w-full min-h-11 gap-2 rounded-xl px-2.5 py-1.5"
-                            : "w-full gap-3 rounded-xl px-2.5 py-[10px]"
+                            : "w-full gap-3 px-2.5 py-3 group-not-last/row:border-b group-not-last/row:border-sidebar-border"
                     } text-start ${
                       selected || rosterDropKey === rowDropKey
                         ? "bg-sidebar-accent"
@@ -573,7 +573,7 @@ export function SidebarRoster({
                               <span
                                 aria-hidden="true"
                                 data-roster-unread-dot
-                                className="inline-block h-2 w-2 rounded-full bg-unread"
+                                className="inline-block size-1.5 rounded-full bg-unread"
                               />
                             ) : null}
                           </div>

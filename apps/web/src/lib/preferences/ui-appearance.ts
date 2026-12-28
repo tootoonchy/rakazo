@@ -33,8 +33,9 @@ export function applyResolvedAppearance(
   root: HTMLElement | null = typeof document !== "undefined" ? document.documentElement : null,
 ): void {
   if (!root) return;
-  root.dataset.theme = appearance;
-  root.style.colorScheme = appearance;
+  // The Humanic look is light only.
+  root.dataset.theme = "light";
+  root.style.colorScheme = "light";
   if (typeof document === "undefined") return;
   const meta = document.querySelector(THEME_COLOR_META);
   if (meta) {

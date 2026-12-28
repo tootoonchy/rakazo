@@ -1,7 +1,4 @@
 import type { BotAvatarSet } from "@rakazo/contracts";
-import type { GroupAvatarSlot } from "@rakazo/core";
-import { groupAvatarLayout } from "@rakazo/core";
-import type { CSSProperties } from "react";
 import { memo } from "react";
 import { BotAvatar } from "./bot-avatar.js";
 import { cn } from "./lib/utils.js";
@@ -20,6 +17,8 @@ export interface GroupAvatarProps {
   className?: string;
 }
 
+const TILE_GAP = 2;
+
 export const GroupAvatar = memo(function GroupAvatar({
   members,
   size = 38,
@@ -30,7 +29,7 @@ export const GroupAvatar = memo(function GroupAvatar({
     return (
       <div
         className={cn(
-          "rakazo-group-avatar relative flex items-center justify-center rounded-full border border-border bg-muted text-muted-foreground",
+          "rakazo-group-avatar relative flex items-center justify-center border border-border bg-muted text-muted-foreground",
           className,
         )}
         style={{ width: size, height: size, flex: "none" }}
@@ -67,50 +66,34 @@ export const GroupAvatar = memo(function GroupAvatar({
     );
   }
 
-  const layout = groupAvatarLayout(members);
-  const miniSize = Math.round(size * layout.scale);
-  const place = (slot: GroupAvatarSlot): CSSProperties => ({
-    ...(slot.x === "end"
-      ? { right: 0 }
-      : { left: slot.x === "center" ? (size - miniSize) / 2 : 0 }),
-    ...(slot.y === "end" ? { bottom: 0 } : { top: 0 }),
-  });
+  // Square tiles side by side with a small gap, never overlapping.
+  const tile = Math.floor((size - TILE_GAP) / 2);
+  const shown = members.slice(0, members.length > 4 ? 3 : 4);
+  const more = members.length - shown.length;
 
   return (
     <div
-      className={cn("rakazo-group-avatar relative rounded-full select-none", className)}
-      style={{ width: size, height: size, flex: "none" }}
+      className={cn("rakazo-group-avatar flex flex-wrap content-center select-none", className)}
+      style={{ width: size, height: size, flex: "none", gap: TILE_GAP }}
     >
-      {layout.shown.map(({ member, slot }, index) => (
-        <div
+      {shown.map((member, index) => (
+        <BotAvatar
           key={member.botId ?? index}
-          className="absolute"
-          style={{
-            ...place(slot),
-            zIndex: index + 1,
-            filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.6))",
-          }}
-        >
-          <BotAvatar
-            color={member.color}
-            avatarSet={member.avatarSet}
-            identity={member.botId ?? member.name}
-            size={miniSize}
-            status={member.status}
-          />
-        </div>
+          color={member.color}
+          avatarSet={member.avatarSet}
+          identity={member.botId ?? member.name}
+          size={tile}
+          status={member.status}
+        />
       ))}
-      {layout.more > 0 ? (
+      {more > 0 ? (
         <div
           aria-hidden="true"
-          // off-scale: count must fit the mini avatar dot
-          className="absolute right-0 bottom-0 z-[3] flex items-center justify-center rounded-full bg-secondary border border-border text-[10px] font-semibold text-secondary-foreground shadow-md"
-          style={{
-            width: miniSize,
-            height: miniSize,
-          }}
+          // off-scale: count must fit the mini avatar tile
+          className="flex items-center justify-center bg-secondary text-[10px] font-semibold text-secondary-foreground"
+          style={{ width: tile, height: tile }}
         >
-          {`+${layout.more}`}
+          {`+${more}`}
         </div>
       ) : null}
     </div>
