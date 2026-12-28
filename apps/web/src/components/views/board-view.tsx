@@ -109,9 +109,7 @@ function BoardColumns({
               <span id={headingId} className="text-body font-semibold text-foreground">
                 {column.label}
               </span>
-              <span className="text-label tabular-nums text-muted-foreground">
-                {items.length}
-              </span>
+              <span className="text-label tabular-nums text-muted-foreground">{items.length}</span>
             </div>
             <div className="flex flex-col gap-2">
               {items.map((record) => {
@@ -130,7 +128,9 @@ function BoardColumns({
                     }`}
                     {...drag.cardProps(record.id)}
                   >
-                    <div className="wrap-break-word text-body font-medium text-foreground">{title}</div>
+                    <div className="wrap-break-word text-body font-medium text-foreground">
+                      {title}
+                    </div>
                     {meta ? (
                       <div className="mt-1 truncate text-label text-muted-foreground">{meta}</div>
                     ) : null}

@@ -60,7 +60,9 @@ const bots: Record<string, Bot> = Object.fromEntries(
 );
 const group = await call<Bot>("groups/create", {
   name: "Episode 12",
-  botIds: ["Podcast Producer", "Social Media Manager", "Guest Booker"].map((name) => bots[name]!.id),
+  botIds: ["Podcast Producer", "Social Media Manager", "Guest Booker"].map(
+    (name) => bots[name]!.id,
+  ),
 });
 await p.message.deleteMany({ where: { threadId: bots.Chief!.threadId } });
 

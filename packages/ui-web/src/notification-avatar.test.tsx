@@ -31,9 +31,9 @@ it.each<[string, { color: string; avatarSet?: "rakazo" }]>([
   const [svg] = tags(portrait, "svg");
   expect(tags(chat, "svg")).toContainEqual(expect.objectContaining({ viewBox: svg!.viewBox }));
   const [body] = tags(portrait, "path");
-  const bodyGeometry = bot.avatarSet === "rakazo" ? { d: body!.d } : body!;
-  expect(tags(chat, "path")).toContainEqual(expect.objectContaining(bodyGeometry));
-  if (bot.avatarSet === "rakazo") expect(chat).toContain(`data-color="${body!.fill}"`);
+  // In the app the color is on the tile and the face is white; the portrait colors the face.
+  expect(tags(chat, "path")).toContainEqual(expect.objectContaining({ d: body!.d }));
+  expect(chat).toContain(`data-color="${body!.fill}"`);
   for (const transform of tags(portrait, "g").flatMap((group) => group.transform ?? [])) {
     expect(chat).toContain(`transform="${transform}"`);
   }

@@ -23,6 +23,7 @@ import {
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
   SHIPPED_BOT_AVATAR_SHAPES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
+  seededLogoAvatarColor,
   shippedBotAvatarShapePath,
 } from "@rakazo/core";
 import { proactiveStar } from "@rakazo/ui-tokens";
@@ -119,12 +120,18 @@ function BotTile({ className, ...props }: BotAvatarProps) {
   if (parsed.isImage || isIllustratedSet(props.avatarSet)) {
     return <AvatarFace {...props} className={className} />;
   }
-  const def = resolvePersonaColorDef(identity || parsed.color || "agent", parsed.color);
+  // A Rakazo face without a saved color takes the color its identity stands for.
+  const chosen =
+    !color && props.avatarSet === "rakazo"
+      ? seededLogoAvatarColor(identity || parsed.color)
+      : parsed.color;
+  const def = resolvePersonaColorDef(identity || parsed.color || "agent", chosen);
   const tile = TILE_COLORS[def.id] ?? `oklch(from ${def.hex} .49 .075 h)`;
   const face =
     parsed.shapeIndex === undefined ? FACE_COLOR : `${FACE_COLOR}::shape_${parsed.shapeIndex}`;
   return (
     <span
+      data-color={def.hex}
       className={cn("rakazo-bot-tile grid shrink-0 place-items-center overflow-hidden", className)}
       style={{ width: size, height: size, backgroundColor: tile, color: tile }}
     >

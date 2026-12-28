@@ -15,7 +15,7 @@ describe("the white-label page", () => {
     const css = renderInstanceThemeCss(theme);
     expect(css).toContain("--radius: 0px;");
     expect(css).toContain('font-family: "Inter";');
-    expect(theme.light.background).toBe("#FAFAF9");
+    expect(theme.light.background).toBe("#FFFFFF");
   });
 
   it("names the brand in index.html and nowhere the upstream product", () => {
