@@ -9,7 +9,7 @@ import {
   chargeOpenComputerRun,
   computerCreditsRefusal,
 } from "./computer-credits.js";
-import { creditAccount, reconcileCreditPurchase, reserveModelCredits } from "./model-credits.js";
+import { creditAccount, reconcileCreditPurchase, reserveCredits } from "./model-credits.js";
 import { chargesComputersToCredits, sandboxAllowancePlan } from "./sandbox-allowance.js";
 
 const dbTests = process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
@@ -65,7 +65,7 @@ dbTests("computer time taken from credits", () => {
       },
     });
   const entries = () =>
-    system.modelCreditEntry.findMany({
+    system.billingEntry.findMany({
       where: { organizationId: id, provider: "computers" },
       orderBy: { createdAt: "asc" },
     });
@@ -106,7 +106,7 @@ dbTests("computer time taken from credits", () => {
     await fund(1000);
     const { id: runId } = await run();
     // The hold for the first ten minutes was made, and the process died before settling it.
-    await reserveModelCredits(prisma, id, 0.2 / 6, {
+    await reserveCredits(prisma, "model", id, 0.2 / 6, {
       callId: `computer:${runId}:${start.getTime()}`,
       spaceId: id,
       provider: "computers",
@@ -166,7 +166,9 @@ dbTests("computer time taken from credits", () => {
     expect(await chargeComputerRun(prisma, runId, new Date(now.getTime() + 60_000))).toBe(
       "refused",
     );
-    await expect(reserveModelCredits(prisma, id, 0.01, undefined, now)).rejects.toThrow("Daily");
+    await expect(reserveCredits(prisma, "model", id, 0.01, undefined, now)).rejects.toThrow(
+      "Daily",
+    );
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60_000);
     expect(await computerCreditsRefusal(prisma, id, tomorrow)).toBeNull();
   });

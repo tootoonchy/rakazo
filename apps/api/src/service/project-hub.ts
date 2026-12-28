@@ -3,14 +3,13 @@ import { createHmac } from "node:crypto";
 import type { TicketChange, TicketChangeNotifier } from "@rakazo/adapters";
 import { retry } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { readHubTicket, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 
 /** The system that owns the projects this server's Spaces were provisioned for. */
 type ProjectHub = { url: string; secret: string; fetch?: typeof fetch };
 
 const TIMEOUT_MS = 10_000;
-const RECENT_COMMENTS = 5;
 
 /** "t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + body)>", the header the hub checks. */
 export function signHubBody(secret: string, body: string, unixSeconds: number): string {
@@ -42,38 +41,39 @@ async function post(hub: ProjectHub, payload: unknown): Promise<void> {
   if (!response.ok) throw new Error(`project hub answered ${response.status}`);
 }
 
-/** What the hub is told about a ticket it created: where it stands and the last few comments. */
+const STATUSES = new Set(["todo", "doing", "review", "blocked", "done", "closed"]);
+
+/**
+ * What the hub is told about a ticket it created: where it stands, and the note this change added.
+ * People and bots edit a ticket as they like, so its text is cut to what the hub takes and a
+ * status the hub does not know is not sent.
+ */
 async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
-  const ticket = await prisma.ticket.findFirst({
-    where: { id: change.ticketId, spaceId: change.spaceId, externalId: { not: null } },
-    include: {
-      board: { select: { ticketPrefix: true } },
-      assigneeBot: { select: { name: true } },
-      comments: {
-        orderBy: { createdAt: "desc" },
-        take: RECENT_COMMENTS,
-        include: { authorBot: { select: { name: true } }, authorUser: { select: { name: true } } },
-      },
-    },
-  });
-  if (!ticket) return null;
+  const ticket = await readHubTicket(prisma, change.spaceId, change.recordId);
+  if (!ticket || !STATUSES.has(ticket.status)) return null;
+  const updatedAt = ticket.updatedAt.toISOString();
+  const { comment } = change;
   return {
     type: "ticket.updated" as const,
-    space_id: ticket.spaceId,
+    space_id: change.spaceId,
     external_id: ticket.externalId,
-    ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
-    title: ticket.title,
+    ref: ticket.ref.slice(0, 40),
+    title: ticket.title.slice(0, 400),
     status: ticket.status,
-    assignee: ticket.assigneeBot?.name ?? null,
-    updated_at: ticket.updatedAt.toISOString(),
-    completed_at: ticket.completedAt?.toISOString() ?? null,
-    comments: ticket.comments.reverse().map((comment) => ({
-      id: comment.id,
-      author: comment.authorBot?.name ?? comment.authorUser?.name ?? "",
-      by_bot: Boolean(comment.authorBotId),
-      body: comment.body.slice(0, 4000),
-      at: comment.createdAt.toISOString(),
-    })),
+    assignee: ticket.assignee?.slice(0, 120) ?? null,
+    updated_at: updatedAt,
+    completed_at: ticket.status === "done" || ticket.status === "closed" ? updatedAt : null,
+    comments: comment
+      ? [
+          {
+            id: comment.id,
+            author: comment.author.slice(0, 120),
+            by_bot: comment.byBot,
+            body: comment.body.slice(0, 4000),
+            at: updatedAt,
+          },
+        ]
+      : [],
   };
 }
 
@@ -100,12 +100,12 @@ async function hubForSpace(
  * hub or fails because of it: delivery is tried a few times after the change is done, and the
  * hub can always read a ticket's current state from the service API instead.
  */
-export function forwardTicketChanges(
-  notify: TicketChangeNotifier,
-  deps: { prisma: PrismaClient; hub?: ProjectHub; hubs?: { prefix: string; hub: ProjectHub }[] },
-): TicketChangeNotifier {
+export function forwardTicketChanges(deps: {
+  prisma: PrismaClient;
+  hub?: ProjectHub;
+  hubs?: { prefix: string; hub: ProjectHub }[];
+}): TicketChangeNotifier {
   return async (change) => {
-    await notify(change);
     void bestEffort(
       "project hub ticket event",
       (async () => {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appSchemes } from "../brand/brand.js";
 
 export const signInProviderSchema = z.object({
   id: z.string().min(1),
@@ -34,6 +35,13 @@ export const EXACT_SIGN_IN_CALLBACK_URL = "rakazo-exact://sign-in";
 /** Where the desktop app's single sign-on returns from the user's browser with a one-time code. */
 export const DESKTOP_SSO_RETURN_URL = "rakazo://sso";
 
+/** Where the mobile app's single sign-on returns: a sign-in, and a link or identity check in settings. */
+// Modified by Agental: the brand's own scheme first, which the app sends, then the upstream one.
+export const MOBILE_SSO_RETURN_URLS = appSchemes().flatMap((scheme) => [
+  `${scheme}://sign-in`,
+  `${scheme}://account`,
+]) as [string, string, ...string[]];
+
 /** Readable by the sign-in page; set only after a sign-in succeeds. Holds a provider id or `email`. */
 export const LAST_SIGN_IN_COOKIE = "rakazo_last_sign_in";
 
@@ -60,6 +68,7 @@ export const authCapabilitiesSchema = z.object({
   resetUrl: z.string().url().nullable(),
   // Older servers omit this field; clients treat omission as unavailable.
   emailCode: z.boolean().optional(),
+  phonePairing: z.boolean().optional(),
   /** Whether this request may create an account on the app-managed local stack. Omitted by other servers. */
   registrationOpen: z.boolean().optional(),
   firstAccountSetup: z.boolean().optional(),

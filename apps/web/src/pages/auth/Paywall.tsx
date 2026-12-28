@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus, ByokInterval, ByokTier } from "@rakazo/contracts";
 import { billingPortalOffered, paymentOverdue } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { formatBillingPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button, Input } from "@rakazo/ui-web";
@@ -9,12 +10,16 @@ import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "../../components/account/AccountMenu";
 import type { BillingTarget } from "../../components/billing/CreditChoice";
 import { CreditChoice } from "../../components/billing/CreditChoice";
+import { OwnKeyOrCredits } from "../../components/billing/OwnKeyOrCredits";
 import { useSignOut } from "../../lib/auth/sign-out";
 import { useCopyText } from "../../lib/copy-text";
 import { desktopBridge } from "../../lib/platform/desktop";
 import type { RpcClient } from "../../lib/query/rpc";
 import { useEventListener } from "../../lib/use-event-listener";
 import { AuthFrame, submitClass } from "./Auth";
+
+// Modified by Agental: the brand decides which plans there are to choose from.
+const PlanChoice = BRAND.ownKeyAndCredits ? OwnKeyOrCredits : CreditChoice;
 
 export function PaywallPage({
   status,
@@ -48,7 +53,7 @@ export function PaywallPage({
     return <DesktopCheckout url={checkout} client={client} back={() => setCheckout(undefined)} />;
   // A new plan would bill beside the overdue one, so only the billing portal is offered.
   return status.funding !== undefined && !(paymentOverdue(status) && !dismissible) ? (
-    <CreditChoice
+    <PlanChoice
       key={`${initialTier ?? ""}:${initialInterval ?? ""}`}
       status={status}
       client={client}

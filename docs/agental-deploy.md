@@ -71,13 +71,13 @@ Set on the Railway service. Values are never committed.
 
 ### Settings since upstream 0.41 and 0.42
 
-| Name                                                      | Set to                                                                                                                                                                                                                     |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                                    |
-| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                                         |
-| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                                 |
-| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                                              |
-| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant.                   |
+| Name                                                      | Set to                                                                                                                                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                   |
+| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                        |
+| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                |
+| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                             |
+| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant. |
 
 Passkeys now need a fingerprint, face or PIN check, both to add one and to sign in. Someone whose
 security key has no PIN sets one on the key or signs in another way.

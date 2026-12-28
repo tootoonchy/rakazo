@@ -20,6 +20,7 @@
   "apps/web/src/components/account/ConfirmIdentityDialog.tsx": 1,
   "apps/web/src/components/account/PasskeySignIn.tsx": 1,
   "apps/web/src/components/billing/CreditChoice.tsx": 1,
+  "apps/web/src/components/billing/OwnKeyOrCredits.tsx": 1,
   "apps/web/src/components/call/IncomingCall.tsx": 1,
   "apps/web/src/components/integrations/IntegrationSetup.tsx": 1,
   "apps/web/src/components/integrations/plugin-marketplace.tsx": 1,
