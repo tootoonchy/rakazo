@@ -1,5 +1,4 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import { BYOK_TIERS } from "@rakazo/contracts";
 import { BRAND } from "@rakazo/contracts/brand";
 import { catalogMatchesBilling, planCatalog, syncPlanCatalog } from "./stripe-plan-catalog.js";
 
@@ -11,6 +10,11 @@ if (flags.some((flag) => flag !== "--apply")) {
   process.stderr.write("Usage: pnpm billing:plans [--apply]\n");
   process.exit(1);
 }
+const { ownKeyPlan } = BRAND;
+if (!ownKeyPlan) {
+  process.stderr.write("This brand sells the billing configuration's own tiers.\n");
+  process.exit(1);
+}
 const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
 if (!secretKey) {
   process.stderr.write("Set STRIPE_SECRET_KEY to the deployment's test-mode key.\n");
@@ -20,7 +24,7 @@ if (!secretKey) {
 try {
   const changes = await syncPlanCatalog({
     secretKey,
-    catalog: planCatalog(BRAND.name, BYOK_TIERS.standard),
+    catalog: planCatalog(BRAND.name, ownKeyPlan),
     apply,
   });
   for (const change of changes) {

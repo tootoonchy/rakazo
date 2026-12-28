@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { Client } from "pg";
 
 /** First line of a migration that may only run once the release before it has stopped. */
@@ -62,10 +62,40 @@ export async function heldBackMigrations(
       const previous = new Set(previousMigrations);
       for (const name of pending) if (!previous.has(name)) held.add(name);
     }
+    if (
+      pending.includes(DROP_LEGACY_BOARDS) &&
+      !held.has(DROP_LEGACY_BOARDS) &&
+      (await hasUncopiedTickets(client))
+    )
+      held.add(DROP_LEGACY_BOARDS);
     return [...held];
   } finally {
     await client.end();
   }
+}
+
+/**
+ * Modified by Agental: the boards are copied into Collections when a worker or API starts, not by a
+ * migration. A release that never got that far (a missing setting stops it before the copy, and a
+ * host that restarts it runs migrations again) must not lose the tickets, so the drop waits until
+ * every ticket has its copy.
+ */
+const DROP_LEGACY_BOARDS = "20270316010000_drop_legacy_boards";
+async function hasUncopiedTickets(client: Client): Promise<boolean> {
+  const { rows: tables } = await client.query<{ tickets: boolean; keys: boolean }>(
+    `SELECT to_regclass('tickets') IS NOT NULL AS tickets,
+            to_regclass('collection_record_keys') IS NOT NULL AS keys`,
+  );
+  if (!tables[0]?.tickets) return false;
+  const { rows } = await client.query<{ uncopied: boolean }>(
+    tables[0].keys
+      ? `SELECT EXISTS (SELECT 1 FROM tickets t WHERE NOT EXISTS (
+           SELECT 1 FROM collection_record_keys k
+           WHERE k."spaceId" = t."spaceId" AND k.kind = 'source' AND k.value = 'board_ticket:' || t.id
+         )) AS uncopied`
+      : "SELECT EXISTS (SELECT 1 FROM tickets) AS uncopied",
+  );
+  return Boolean(rows[0]?.uncopied);
 }
 
 async function forgetHeldBack(migrationUrl: string, names: string[]) {
@@ -192,12 +222,23 @@ async function rollBackLockConflict(migrationUrl: string, migrationsPath: string
   }
 }
 
-/** The database package's own Prisma CLI, run by this runtime so no package manager is needed. */
-function prismaCli(dbPackageDir: string) {
+/**
+ * The database package's own Prisma CLI, so no package manager is needed. A worker thread runs
+ * it: the desktop app runs migrations in a utility process, which cannot start Node.
+ */
+function runPrisma(dbPackageDir: string, env: Record<string, string>): Promise<number> {
   const manifest = createRequire(path.join(dbPackageDir, "package.json")).resolve(
     "prisma/package.json",
   );
-  return path.join(path.dirname(manifest), "build/index.js");
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(path.dirname(manifest), "build/index.js"), {
+      argv: ["migrate", "deploy", "--config", path.join(dbPackageDir, "prisma.config.ts")],
+      env: { ...process.env, ...env },
+      execArgv: [],
+    });
+    worker.once("error", reject);
+    worker.once("exit", resolve);
+  });
 }
 
 /**
@@ -258,15 +299,11 @@ async function deployBatch(
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
-      execFileSync(process.execPath, [prismaCli(input.dbPackageDir), "migrate", "deploy"], {
-        cwd: input.dbPackageDir,
-        stdio: "inherit",
-        env: {
-          ...process.env,
-          DATABASE_MIGRATION_URL: deployUrl,
-          RAKAZO_MIGRATIONS_PATH: migrationsPath,
-        },
+      const code = await runPrisma(input.dbPackageDir, {
+        DATABASE_MIGRATION_URL: deployUrl,
+        RAKAZO_MIGRATIONS_PATH: migrationsPath,
       });
+      if (code !== 0) throw new Error(`prisma migrate deploy exited with code ${code}`);
       break;
     } catch (error) {
       const delay = (input.lockRetryDelaysMs ?? LOCK_RETRY_DELAYS_MS)[attempt];

@@ -1,5 +1,17 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import type { ByokTierTerms } from "../billing/billing.js";
+import type { ComputerSize } from "../computers/computer.js";
+
+/** The one own-key plan a brand sells: its price, and the computer time and size it includes. */
+export type OwnKeyPlan = {
+  name: string;
+  monthlyPriceCents: number;
+  /** Null offers the plan monthly only. */
+  annualPriceCents: number | null;
+  /** What the plan may spend on computers each month. */
+  computerAllowanceCents: number;
+  /** The largest computer size the plan runs. */
+  computerSize: ComputerSize;
+};
 
 /**
  * The white-label in one place. Everything a person sees that names the product, links to its
@@ -29,10 +41,10 @@ export type Brand = {
   /** Where the code this product is built from lives, for the open-source credits. */
   source: { name: string; url: string; license: string };
   /**
-   * The one own-key plan this brand sells, in place of upstream's tiers; null sells upstream's.
-   * It takes Standard's place, the plan every organization starts on.
+   * The one own-key plan this brand sells, in place of the billing configuration's tiers; null
+   * sells the configured tiers. It takes Standard's place, the plan every organization starts on.
    */
-  ownKeyPlan: ByokTierTerms | null;
+  ownKeyPlan: OwnKeyPlan | null;
   /** The most credits an organization that has not paid yet may buy at once; null is no limit. */
   firstPurchaseMaxCents: number | null;
 };

@@ -4,19 +4,20 @@ import {
   creditAccount,
   organizationForMember,
   premiumModelsAllowed,
-  recordModelCreditReceipt,
-  reserveModelCredits,
+  recordCreditReceipt,
+  reserveCredits,
 } from "@rakazo/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpDecisionProvider } from "../../approvals/http-decisions.js";
 import { hostedModelCreditObserver } from "./model-credit-observer.js";
 
 vi.mock("@rakazo/db", () => ({
+  customerPriceUsd: (_kind: string, costUsd: number) => costUsd,
   claimFirstGrantSpend: vi.fn(),
   organizationForMember: vi.fn(),
   creditAccount: vi.fn(),
-  reserveModelCredits: vi.fn(),
-  recordModelCreditReceipt: vi.fn(),
+  reserveCredits: vi.fn(),
+  recordCreditReceipt: vi.fn(),
   premiumModelsAllowed: vi.fn(),
 }));
 
@@ -37,7 +38,7 @@ describe("hosted model credit gate", () => {
       ),
     ).rejects.toThrow("Connect your own API key");
     expect(findUnique).not.toHaveBeenCalled();
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
   it("lets a BYOK account with a balance reserve credits", async () => {
     vi.mocked(creditAccount).mockResolvedValue({ mode: "byok", balanceMicros: 1n } as never);
@@ -68,7 +69,7 @@ describe("hosted model credit gate", () => {
   });
   it("requires a reservation before a funded-mode account may use the server key", async () => {
     vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
-    vi.mocked(reserveModelCredits).mockRejectedValue(new Error("Not enough model credits"));
+    vi.mocked(reserveCredits).mockRejectedValue(new Error("Not enough model credits"));
     const observer = await hostedModelCreditObserver({} as never, scope);
     const call = {
       callId: "call-1",
@@ -78,12 +79,13 @@ describe("hosted model credit gate", () => {
       runId: "run-1",
     } as Parameters<ModelCallObserver["beforeCall"]>[0];
     await expect(observer.beforeCall(call)).rejects.toThrow("Not enough model credits");
-    expect(reserveModelCredits).toHaveBeenCalledWith({}, "org-1", 0.02, {
+    expect(reserveCredits).toHaveBeenCalledWith({}, "model", "org-1", 0.02, {
       ...scope,
       callId: "call-1",
       runId: "run-1",
       provider: "test-provider",
       model: "test-model",
+      priceMultiple: 1,
     });
   });
 });
@@ -114,13 +116,13 @@ describe("approved model tariffs", () => {
   it("refuses a premium model before reserving unless the organization opted in", async () => {
     configure();
     vi.stubEnv("PREMIUM_MODEL_OUTPUT_USD", "2");
-    vi.mocked(reserveModelCredits).mockResolvedValue("reservation-1");
+    vi.mocked(reserveCredits).mockResolvedValue("reservation-1");
     const observer = await hostedModelCreditObserver({} as never, scope);
     vi.mocked(premiumModelsAllowed).mockResolvedValue(false);
     await expect(observer.beforeCall(call)).rejects.toThrow(
       "This model is not included in your plan. Choose another model.",
     );
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
     // The opt-in is read for each call, so it takes effect without a new run.
     vi.mocked(premiumModelsAllowed).mockResolvedValue(true);
     await expect(observer.beforeCall(call)).resolves.toBe("reservation-1");
@@ -128,7 +130,7 @@ describe("approved model tariffs", () => {
   });
   it("never asks about premium models below the threshold or without one", async () => {
     configure();
-    vi.mocked(reserveModelCredits).mockResolvedValue("reservation-1");
+    vi.mocked(reserveCredits).mockResolvedValue("reservation-1");
     const observer = await hostedModelCreditObserver({} as never, scope);
     await expect(observer.beforeCall(call)).resolves.toBe("reservation-1");
     vi.stubEnv("PREMIUM_MODEL_OUTPUT_USD", "2.01");
@@ -148,14 +150,14 @@ describe("approved model tariffs", () => {
     await expect(
       observer.beforeCall({ ...call, maxCostUsd: 3, outputUsdPerMillion: 2 }),
     ).rejects.toThrow("This model is not included in your plan. Choose another model.");
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
   it("stops the call when the premium threshold is not a usable number", async () => {
     configure();
     vi.stubEnv("PREMIUM_MODEL_OUTPUT_USD", "expensive");
     const observer = await hostedModelCreditObserver({} as never, scope);
     await expect(observer.beforeCall(call)).rejects.toThrow("PREMIUM_MODEL_OUTPUT_USD");
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
   it("rejects unapproved auxiliary and backup calls before reserving", async () => {
     configure();
@@ -163,12 +165,12 @@ describe("approved model tariffs", () => {
     await expect(observer.beforeCall({ ...call, modelId: "unapproved" })).rejects.toThrow(
       "personal connection",
     );
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
   it("isolates concurrent calls and retains their tariff after withdrawal", async () => {
     configure();
-    vi.mocked(reserveModelCredits).mockImplementation(
-      async (_db, _org, _cost, attribution) => attribution!.callId!,
+    vi.mocked(reserveCredits).mockImplementation(
+      async (_db, _kind, _org, _cost, attribution) => attribution!.callId!,
     );
     const observer = await hostedModelCreditObserver({} as never, scope);
     await Promise.all([
@@ -195,13 +197,14 @@ describe("approved model tariffs", () => {
       expect.objectContaining({ costUsd: 3 }),
       expect.objectContaining({ costUsd: 3 }),
     ]);
-    expect(recordModelCreditReceipt).toHaveBeenCalledWith(
+    expect(recordCreditReceipt).toHaveBeenCalledWith(
       {},
       "call-a",
       expect.objectContaining({ costUsd: 3 }),
     );
-    expect(reserveModelCredits).toHaveBeenCalledWith(
+    expect(reserveCredits).toHaveBeenCalledWith(
       {},
+      "model",
       "org-1",
       3,
       expect.objectContaining({
@@ -233,7 +236,7 @@ it("releases an unsent tariff call while retaining a pending tariff before dispa
     }),
   );
   vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
-  vi.mocked(reserveModelCredits).mockResolvedValue("hold");
+  vi.mocked(reserveCredits).mockResolvedValue("hold");
   const observer = await hostedModelCreditObserver({} as never, scope);
   await observer.beforeCall({
     provider: "decision-provider",
@@ -241,8 +244,9 @@ it("releases an unsent tariff call while retaining a pending tariff before dispa
     inputTokensEstimate: 100,
     maxOutputTokens: null,
   });
-  expect(reserveModelCredits).toHaveBeenCalledWith(
+  expect(reserveCredits).toHaveBeenCalledWith(
     {},
+    "model",
     "org-1",
     0.0001,
     expect.objectContaining({
@@ -257,7 +261,7 @@ it("releases an unsent tariff call while retaining a pending tariff before dispa
     costUsd: 0,
     usageSource: "not-started",
   });
-  expect(recordModelCreditReceipt).toHaveBeenCalledWith(
+  expect(recordCreditReceipt).toHaveBeenCalledWith(
     {},
     "hold",
     expect.objectContaining({ costUsd: 0, usageSource: "not-started" }),
@@ -289,7 +293,7 @@ it("refuses a paid output tariff when the protocol cannot bound output", async (
       maxOutputTokens: null,
     }),
   ).rejects.toThrow("zero output tariff");
-  expect(reserveModelCredits).not.toHaveBeenCalled();
+  expect(reserveCredits).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(
@@ -312,7 +316,7 @@ it.each([false, true])(
     );
     vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
     const controller = new AbortController();
-    vi.mocked(reserveModelCredits).mockImplementation(async () => {
+    vi.mocked(reserveCredits).mockImplementation(async () => {
       if (unsent) controller.abort();
       return "hold";
     });
@@ -337,7 +341,7 @@ it.each([false, true])(
       ),
     ).rejects.toBeDefined();
     expect(fetchMock).toHaveBeenCalledTimes(unsent ? 0 : 1);
-    expect(recordModelCreditReceipt).toHaveBeenCalledWith(
+    expect(recordCreditReceipt).toHaveBeenCalledWith(
       {},
       "hold",
       expect.objectContaining({

@@ -90,11 +90,28 @@ shows upstream's copy.
 Do not combine `COST_MARKUP` with `MODEL_CREDIT_OFFERINGS` tariffs: a tariff already replaces the
 recorded cost with a customer price, and the markup would be applied on top of it.
 
+## `BILLING_CONFIGURATION`
+
+Upstream 0.47 reads prices and plans from this variable and the API and workers refuse to start
+without it once Stripe is configured. Its format is in `docs/self-host-billing.md`, and every kind
+and plan must be present. Agental reads less of it than upstream does:
+
+- **`COST_MARKUP` replaces the `multiple` of every kind.** Models, paid services, speech, images
+  and video all take credits at the markup, and nothing is marked up twice. With `COST_MARKUP`
+  unset, the multiples apply as upstream.
+- **Images, video and speech now take credits.** Their separate monthly allowances are gone.
+- **The Own Key plan comes from the brand config**, not from `plans.standard`. The other tiers must
+  be in the JSON but are not sold.
+- **`plans.trial` applies to the Own Key trial.** `includedCreditCents` is a one-time grant of
+  credits on the deployment's key: set `0` for none. `computerAllowanceCents` is the trial's
+  computer time (`100` before this version).
+- **`allowances.creditPlanComputerPercent`** is unused while `COMPUTER_USAGE_BILLING=credits`.
+
 ## The two plans, and how far configuration gets
 
 | Plan                   | Wanted                                                                         | Today                                                                                                                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                      |
+| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in credits.                                      |
 | Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyPlan` in the brand config), in place of upstream's tiers: $99 a month with $40 of computer time. Calls on the person's key are not charged. |
 | Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                      |
 
@@ -137,8 +154,8 @@ split for whoever reads the dashboard.
   They are the cost that `COST_MARKUP` multiplies, so check them against the provider's invoice.
 - **Own-key computer time past the allowance** is refused, not charged: only organizations on
   credits have their computer time taken from credits.
-- **A credit is shown in dollars.** The app shows balances, alerts and the plan page in
-  dollars ($150), not in credits (15,000). The project hub shows both.
+- **The plan page is in dollars.** Balances and usage are shown in credits (1 credit = $0.01),
+  while the Operator plan's price and included amount are shown in dollars ($150).
 
 ## Tested
 

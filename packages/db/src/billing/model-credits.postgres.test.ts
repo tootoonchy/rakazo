@@ -16,9 +16,9 @@ import {
   expireModelCredits,
   monthlyCreditUsage,
   reconcileCreditPurchase,
-  reserveModelCredits,
-  settleModelCredits,
-  settleModelCreditsTx,
+  reserveCredits,
+  settleCredits,
+  settleCreditsTx,
   syncCreditPurchases,
   unexpiredCreditAccount,
 } from "./model-credits.js";
@@ -96,17 +96,17 @@ dbTests("model credits ledger", () => {
       amountCents: 1000,
     });
     // A call that may cost up to $3 holds $6 of credits; it really cost $2, so $4 is taken.
-    const reservation = await reserveModelCredits(prisma, organizationId, 3);
+    const reservation = await reserveCredits(prisma, "model", organizationId, 3);
     expect(await balance()).toBe(4_000_000n);
-    await prisma.$transaction((tx) => settleModelCreditsTx(tx, reservation, 2));
+    await prisma.$transaction((tx) => settleCreditsTx(tx, reservation, 2));
     expect(await balance()).toBe(6_000_000n);
     // $6 of credits covers $3 of real cost and not a cent more.
-    await expect(reserveModelCredits(prisma, organizationId, 3.01)).rejects.toThrow("credits");
-    const last = await reserveModelCredits(prisma, organizationId, 3);
-    await prisma.$transaction((tx) => settleModelCreditsTx(tx, last, 3));
+    await expect(reserveCredits(prisma, "model", organizationId, 3.01)).rejects.toThrow("credits");
+    const last = await reserveCredits(prisma, "model", organizationId, 3);
+    await prisma.$transaction((tx) => settleCreditsTx(tx, last, 3));
     expect(await balance()).toBe(0n);
     // At zero nothing more starts, however small.
-    await expect(reserveModelCredits(prisma, organizationId, 0.01)).rejects.toThrow("credits");
+    await expect(reserveCredits(prisma, "model", organizationId, 0.01)).rejects.toThrow("credits");
     expect(await balance()).toBe(0n);
   });
   it("refuses new work at the day's cap whatever the balance, and allows it again the next day", async () => {
@@ -116,14 +116,14 @@ dbTests("model credits ledger", () => {
       amountCents: 5000,
     });
     // $3 held and $2 really taken leaves $3 of the day's $5.
-    const first = await reserveModelCredits(prisma, organizationId, 3);
-    await prisma.$transaction((tx) => settleModelCreditsTx(tx, first, 2));
+    const first = await reserveCredits(prisma, "model", organizationId, 3);
+    await prisma.$transaction((tx) => settleCreditsTx(tx, first, 2));
     // A hold counts in full while it is open, so work in flight cannot overshoot the day.
-    await reserveModelCredits(prisma, organizationId, 3);
-    await expect(reserveModelCredits(prisma, organizationId, 0.01)).rejects.toThrow("Daily");
+    await reserveCredits(prisma, "model", organizationId, 3);
+    await expect(reserveCredits(prisma, "model", organizationId, 0.01)).rejects.toThrow("Daily");
     expect(await balance()).toBe(45_000_000n);
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    await reserveModelCredits(prisma, organizationId, 3, undefined, tomorrow);
+    await reserveCredits(prisma, "model", organizationId, 3, undefined, tomorrow);
     expect(await balance()).toBe(42_000_000n);
   });
   it("an organization's own daily cap replaces the deployment's, and clearing it restores the default", async () => {
@@ -136,8 +136,8 @@ dbTests("model credits ledger", () => {
     // An operator setting, so it is made the way an operator command makes it.
     const operator = asSystem(prisma);
     await setDailyCreditCap(operator, organizationId, 3_000_000n);
-    await reserveModelCredits(prisma, organizationId, 2);
-    await expect(reserveModelCredits(prisma, organizationId, 1.01)).rejects.toThrow("Daily");
+    await reserveCredits(prisma, "model", organizationId, 2);
+    await expect(reserveCredits(prisma, "model", organizationId, 1.01)).rejects.toThrow("Daily");
     const status = await dailyCreditCapStatus(operator, organizationId, dailyCreditCapMicros());
     expect(status).toEqual({ capMicros: 3_000_000n, own: true, usedMicros: 2_000_000n });
     // Two changes at once: the later one's journal entry names the value the earlier one set.
@@ -158,7 +158,7 @@ dbTests("model credits ledger", () => {
       [null, ...steps.map((step) => step.capMicros).filter((cap) => cap !== String(final))].sort(),
     );
     await setDailyCreditCap(operator, organizationId, null);
-    await expect(reserveModelCredits(prisma, organizationId, 0.01)).rejects.toThrow("Daily");
+    await expect(reserveCredits(prisma, "model", organizationId, 0.01)).rejects.toThrow("Daily");
     await expect(setDailyCreditCap(operator, organizationId, 0n)).rejects.toThrow("Daily cap");
   });
   it("counts what work took since credits were last added, and starts over at the next addition", async () => {
@@ -171,14 +171,14 @@ dbTests("model credits ledger", () => {
       id: `${organizationId}-first`,
       amountCents: 1000,
     });
-    const call = await reserveModelCredits(prisma, organizationId, 3);
-    await prisma.$transaction((tx) => settleModelCreditsTx(tx, call, 2));
+    const call = await reserveCredits(prisma, "model", organizationId, 3);
+    await prisma.$transaction((tx) => settleCreditsTx(tx, call, 2));
     // An open hold counts in full, as it does against the balance.
-    await reserveModelCredits(prisma, organizationId, 1);
+    await reserveCredits(prisma, "model", organizationId, 1);
     const first = await creditsUsedSinceAdded(operator, organizationId);
     expect(first.usedMicros).toBe(3_000_000n);
     // The addition must be later than the work, and both land within one clock tick here.
-    await prisma.modelCreditEntry.updateMany({
+    await prisma.billingEntry.updateMany({
       where: { organizationId, callId: { not: null } },
       data: { createdAt: new Date(Date.now() - 60_000) },
     });
@@ -194,7 +194,7 @@ dbTests("model credits ledger", () => {
   it("holds disputed credits, returns them when the dispute is won, and never past a refund", async () => {
     const id = `${organizationId}-dispute`;
     await reconcileCreditPurchase(prisma, organizationId, { id, amountCents: 2000 });
-    await reserveModelCredits(prisma, organizationId, 15);
+    await reserveCredits(prisma, "model", organizationId, 15);
     await reconcileCreditPurchase(prisma, organizationId, {
       id,
       amountCents: 2000,
@@ -202,7 +202,7 @@ dbTests("model credits ledger", () => {
     });
     // Spent credits stay spent, as with a refund: the balance owes them.
     expect(await balance()).toBe(-15_000_000n);
-    await expect(reserveModelCredits(prisma, organizationId, 1)).rejects.toThrow("credits");
+    await expect(reserveCredits(prisma, "model", organizationId, 1)).rejects.toThrow("credits");
     await reconcileCreditPurchase(prisma, organizationId, { id, amountCents: 2000 });
     expect(await balance()).toBe(5_000_000n);
     await reconcileCreditPurchase(prisma, organizationId, { id, amountCents: 1000 });
@@ -310,8 +310,8 @@ dbTests("model credits ledger", () => {
       amountCents: 1000,
     });
     const calls = await Promise.allSettled([
-      reserveModelCredits(prisma, organizationId, 7),
-      reserveModelCredits(prisma, organizationId, 7),
+      reserveCredits(prisma, "model", organizationId, 7),
+      reserveCredits(prisma, "model", organizationId, 7),
     ]);
     expect(calls.filter((call) => call.status === "fulfilled")).toHaveLength(1);
     expect(await balance()).toBe(3_000_000n);
@@ -321,11 +321,8 @@ dbTests("model credits ledger", () => {
       id: `${organizationId}-settle`,
       amountCents: 1000,
     });
-    const id = await reserveModelCredits(prisma, organizationId, 4);
-    await Promise.all([
-      settleModelCredits(prisma, id, 0.123456),
-      settleModelCredits(prisma, id, 0.123456),
-    ]);
+    const id = await reserveCredits(prisma, "model", organizationId, 4);
+    await Promise.all([settleCredits(prisma, id, 0.123456), settleCredits(prisma, id, 0.123456)]);
     expect(await balance()).toBe(9_876_544n);
   });
   it("retains the reserved debit when a provider returns no usage", async () => {
@@ -333,17 +330,17 @@ dbTests("model credits ledger", () => {
       id: `${organizationId}-unknown`,
       amountCents: 1000,
     });
-    const id = await reserveModelCredits(prisma, organizationId, 2);
-    await settleModelCredits(prisma, id, null);
+    const id = await reserveCredits(prisma, "model", organizationId, 2);
+    await settleCredits(prisma, id, null);
     expect(await balance()).toBe(8_000_000n);
-    expect(await prisma.modelCreditEntry.findUnique({ where: { id } })).toMatchObject({
+    expect(await prisma.billingEntry.findUnique({ where: { id } })).toMatchObject({
       pending: true,
     });
-    await settleModelCredits(prisma, id, 0.125);
+    await settleCredits(prisma, id, 0.125);
     expect(await balance()).toBe(9_875_000n);
   });
   it("rejects unknown pricing before spending", async () => {
-    await expect(reserveModelCredits(prisma, organizationId, Number.NaN)).rejects.toThrow(
+    await expect(reserveCredits(prisma, "model", organizationId, Number.NaN)).rejects.toThrow(
       "reliable price",
     );
   });
@@ -353,9 +350,9 @@ dbTests("model credits ledger", () => {
       amountCents: 1000,
     });
     await prisma.modelCreditAccount.update({ where: { organizationId }, data: { mode: "byok" } });
-    await reserveModelCredits(prisma, organizationId, 1);
+    await reserveCredits(prisma, "model", organizationId, 1);
     expect(await balance()).toBe(9_000_000n);
-    await expect(reserveModelCredits(prisma, organizationId, 10)).rejects.toThrow("credits");
+    await expect(reserveCredits(prisma, "model", organizationId, 10)).rejects.toThrow("credits");
     expect(await balance()).toBe(9_000_000n);
   });
   const beforeRenewal = new Date("2029-12-15T00:00:00Z");
@@ -373,12 +370,32 @@ dbTests("model credits ledger", () => {
       now,
     );
   const reserve = (amount: number, now = beforeRenewal) =>
-    reserveModelCredits(prisma, organizationId, amount, undefined, now);
+    reserveCredits(prisma, "model", organizationId, amount, undefined, now);
+  it("accounts for a competing hold when a replayed correction takes back a refund", async () => {
+    await grant("topup", 400);
+    const first = await reserve(3);
+    await settleCredits(prisma, first, 1, beforeRenewal);
+    const [replayed, second] = await Promise.all([
+      reserveCredits(prisma, "model", organizationId, 3, { callId: first }, beforeRenewal),
+      reserve(3),
+    ]);
+    expect(replayed).toBe(first);
+    expect(await balance()).toBe(0n);
+    const correct = () =>
+      prisma.$transaction((tx) => settleCreditsTx(tx, first, 2, true, beforeRenewal));
+    await Promise.all([correct(), correct()]);
+    await settleCredits(prisma, first, 1, beforeRenewal);
+    expect(await balance()).toBe(-1_000_000n);
+    await settleCredits(prisma, second, 1, beforeRenewal);
+    expect(await balance()).toBe(1_000_000n);
+    const lot = await prisma.modelCreditLot.findFirstOrThrow({ where: { organizationId } });
+    expect(lot.availableMicros).toBe(1_000_000n);
+  });
   it("spends subscription credits first and expires only their unused balance", async () => {
     await grant("topup", 2000);
     await grant("monthly", 1000, renewal);
     const call = await reserve(5);
-    await settleModelCredits(prisma, call, 3, beforeRenewal);
+    await settleCredits(prisma, call, 3, beforeRenewal);
     await expireModelCredits(prisma, organizationId, renewal);
     expect(await balance()).toBe(20_000_000n);
     const topup = await prisma.modelCreditLot.findFirstOrThrow({
@@ -389,7 +406,7 @@ dbTests("model credits ledger", () => {
   it("meters only the monthly allowance, leaving top-ups out", async () => {
     await grant("topup", 2000);
     await grant("monthly", 1000, renewal);
-    await settleModelCredits(prisma, await reserve(5), 3, beforeRenewal);
+    await settleCredits(prisma, await reserve(5), 3, beforeRenewal);
     expect(await monthlyCreditUsage(prisma, organizationId, beforeRenewal)).toEqual({
       usedPercent: 30,
       resetsAt: renewal,
@@ -400,7 +417,7 @@ dbTests("model credits ledger", () => {
   it("meters the current period when an earlier period's allowance is still live", async () => {
     await grant("earlier", 1000, renewal);
     await grant("current", 2000, nextRenewal);
-    await settleModelCredits(prisma, await reserve(12), 12, beforeRenewal);
+    await settleCredits(prisma, await reserve(12), 12, beforeRenewal);
     expect(await monthlyCreditUsage(prisma, organizationId, beforeRenewal)).toEqual({
       usedPercent: 10,
       resetsAt: nextRenewal,
@@ -421,7 +438,7 @@ dbTests("model credits ledger", () => {
         now,
       );
     await grant("monthly", 1000, renewal);
-    await settleModelCredits(prisma, await reserve(4), 4, beforeRenewal);
+    await settleCredits(prisma, await reserve(4), 4, beforeRenewal);
     await dispute(1000, beforeRenewal);
     expect(await balance()).toBe(-4_000_000n);
     await dispute(0, nextRenewal);
@@ -446,7 +463,7 @@ dbTests("model credits ledger", () => {
       );
     await january(0, beforeRenewal);
     await grant("february", 1000, nextRenewal);
-    await settleModelCredits(prisma, await reserve(10), 10, beforeRenewal);
+    await settleCredits(prisma, await reserve(10), 10, beforeRenewal);
     await january(1000, beforeRenewal);
     expect(await balance()).toBe(0n);
     await january(0, midFebruary);
@@ -468,7 +485,7 @@ dbTests("model credits ledger", () => {
         beforeRenewal,
       );
     await topup(0);
-    await settleModelCredits(prisma, await reserve(10), 10, beforeRenewal);
+    await settleCredits(prisma, await reserve(10), 10, beforeRenewal);
     await topup(1000);
     expect(await balance()).toBe(-10_000_000n);
     await grant("monthly", 1000, renewal);
@@ -494,7 +511,7 @@ dbTests("model credits ledger", () => {
           beforeRenewal,
         );
       await topup("first", 0);
-      await settleModelCredits(prisma, await reserve(10), 10, beforeRenewal);
+      await settleCredits(prisma, await reserve(10), 10, beforeRenewal);
       await topup("first", 1000);
       await topup("second", 0);
       expect(await balance()).toBe(0n);
@@ -523,11 +540,11 @@ dbTests("model credits ledger", () => {
         now,
       );
     await topup(0);
-    await settleModelCredits(prisma, await reserve(10), 10, beforeRenewal);
+    await settleCredits(prisma, await reserve(10), 10, beforeRenewal);
     await topup(1000);
     await grant("monthly", 1000, renewal);
     await topup(0);
-    const purchase = await prisma.modelCreditEntry.findUniqueOrThrow({
+    const purchase = await prisma.billingEntry.findUniqueOrThrow({
       where: { source: `purchase:${organizationId}-topup` },
     });
     expect(purchase.allocations).toEqual([]);
@@ -541,12 +558,12 @@ dbTests("model credits ledger", () => {
     await grant("topup", 2000);
     await grant("monthly", 1000, renewal);
     const call = await reserve(5);
-    await settleModelCredits(prisma, call, 3, beforeRenewal);
+    await settleCredits(prisma, call, 3, beforeRenewal);
     const read = await unexpiredCreditAccount(prisma, organizationId, renewal);
     expect(read.balanceMicros).toBe(20_000_000n);
     expect(await balance()).toBe(27_000_000n);
     expect(
-      await prisma.modelCreditEntry.count({
+      await prisma.billingEntry.count({
         where: { organizationId, source: { startsWith: "expiry:" } },
       }),
     ).toBe(0);
@@ -588,7 +605,7 @@ dbTests("model credits ledger", () => {
     const call = await reserve(8);
     await expireModelCredits(prisma, organizationId, renewal);
     await grant("next", 1000, nextRenewal, renewal);
-    await settleModelCredits(prisma, call, 3, renewal);
+    await settleCredits(prisma, call, 3, renewal);
     expect(await balance()).toBe(30_000_000n);
     const next = await prisma.modelCreditLot.findFirstOrThrow({
       where: { organizationId, expiresAt: nextRenewal },
@@ -599,13 +616,13 @@ dbTests("model credits ledger", () => {
     await grant("monthly", 200, renewal);
     await grant("topup", 1000);
     const call = await reserve(5);
-    await settleModelCredits(prisma, call, 1, renewal);
+    await settleCredits(prisma, call, 1, renewal);
     expect(await balance()).toBe(10_000_000n);
   });
   it("offsets expired amounts when a monthly payment is refunded", async () => {
     await grant("monthly", 1000, renewal);
     const call = await reserve(3);
-    await settleModelCredits(prisma, call, 2, beforeRenewal);
+    await settleCredits(prisma, call, 2, beforeRenewal);
     await expireModelCredits(prisma, organizationId, renewal);
     await grant("monthly", 0, renewal, renewal);
     expect(await balance()).toBe(-2_000_000n);
@@ -618,7 +635,7 @@ dbTests("model credits ledger", () => {
     await grant("topup", 1000);
     const call = await reserve(8);
     await grant("topup", 0);
-    await settleModelCredits(prisma, call, 1, beforeRenewal);
+    await settleCredits(prisma, call, 1, beforeRenewal);
     expect(await balance()).toBe(-1_000_000n);
     await grant("second", 1000);
     const total = await prisma.modelCreditLot.aggregate({
@@ -643,8 +660,8 @@ dbTests("model credits ledger", () => {
   it("handles authoritative cost corrections after an overdraft and expiration", async () => {
     await grant("monthly", 1000, renewal);
     const call = await reserve(8);
-    await settleModelCredits(prisma, call, 12, beforeRenewal);
-    await prisma.$transaction((tx) => settleModelCreditsTx(tx, call, 0, true, renewal));
+    await settleCredits(prisma, call, 12, beforeRenewal);
+    await prisma.$transaction((tx) => settleCreditsTx(tx, call, 0, true, renewal));
     expect(await balance()).toBe(0n);
     const total = await prisma.modelCreditLot.aggregate({
       where: { organizationId },
@@ -655,7 +672,7 @@ dbTests("model credits ledger", () => {
   async function oldReleaseReserve(amount: number) {
     const id = crypto.randomUUID();
     await prisma.$transaction(async (tx) => {
-      await tx.modelCreditEntry.create({
+      await tx.billingEntry.create({
         data: {
           id,
           callId: id,
@@ -680,9 +697,9 @@ dbTests("model credits ledger", () => {
     await grant("topup", 1000);
     const call = await oldReleaseReserve(8);
     await expireModelCredits(prisma, organizationId, renewal);
-    await settleModelCredits(prisma, call, 3, renewal);
+    await settleCredits(prisma, call, 3, renewal);
     expect(await balance()).toBe(10_000_000n);
-    const entry = await prisma.modelCreditEntry.findUniqueOrThrow({ where: { id: call } });
+    const entry = await prisma.billingEntry.findUniqueOrThrow({ where: { id: call } });
     expect(entry.fundedMicros).toBe(3_000_000n);
   });
   it("expires funds returned by the previous API after a hold was classified", async () => {
@@ -690,7 +707,7 @@ dbTests("model credits ledger", () => {
     const call = await oldReleaseReserve(8);
     await expireModelCredits(prisma, organizationId, renewal);
     await prisma.$transaction(async (tx) => {
-      await tx.modelCreditEntry.update({
+      await tx.billingEntry.update({
         where: { id: call },
         data: { pending: false, amountMicros: -3_000_000n },
       });
@@ -701,7 +718,7 @@ dbTests("model credits ledger", () => {
     });
     await expireModelCredits(prisma, organizationId, renewal);
     expect(await balance()).toBe(0n);
-    const entry = await prisma.modelCreditEntry.findUniqueOrThrow({ where: { id: call } });
+    const entry = await prisma.billingEntry.findUniqueOrThrow({ where: { id: call } });
     expect(entry.fundedMicros).toBe(3_000_000n);
     const journal = await asSystem(prisma).billingAuditEvent.aggregate({
       where: { organizationId },
@@ -724,7 +741,7 @@ dbTests("model credits ledger", () => {
     // The previous API settles the hold at $3 and credits the wallet, leaving the lots to the
     // next pass, which finds allocations it cannot read.
     await prisma.$transaction(async (tx) => {
-      await tx.modelCreditEntry.update({
+      await tx.billingEntry.update({
         where: { id: unreadable },
         data: { pending: false, amountMicros: -3_000_000n, allocations: [{ lotId: "lot-marker" }] },
       });
@@ -737,7 +754,7 @@ dbTests("model credits ledger", () => {
     await grant("topup", 1000);
     expect(await balance()).toBe(17_000_000n);
     const call = await reserve(4);
-    await settleModelCredits(prisma, call, 1, beforeRenewal);
+    await settleCredits(prisma, call, 1, beforeRenewal);
     expect(await balance()).toBe(16_000_000n);
 
     // The $5 the entry holds beyond its cost stays in the wallet but is in no lot and cannot be
@@ -751,11 +768,11 @@ dbTests("model credits ledger", () => {
     await expect(reserve(12)).rejects.toThrow("credits");
     // Only the entry's own settlement is refused.
     await expect(
-      prisma.$transaction((tx) => settleModelCreditsTx(tx, unreadable, 2, true, beforeRenewal)),
+      prisma.$transaction((tx) => settleCreditsTx(tx, unreadable, 2, true, beforeRenewal)),
     ).rejects.toBeInstanceOf(JsonColumnMismatchError);
     expect(await balance()).toBe(16_000_000n);
     expect(
-      await prisma.modelCreditEntry.findUniqueOrThrow({ where: { id: unreadable } }),
+      await prisma.billingEntry.findUniqueOrThrow({ where: { id: unreadable } }),
     ).toMatchObject({
       allocations: [{ lotId: "lot-marker" }],
       fundedMicros: 8_000_000n,
@@ -771,7 +788,7 @@ dbTests("model credits ledger", () => {
     const monthly = await prisma.modelCreditLot.findFirstOrThrow({
       where: { organizationId, expiresAt: renewal },
     });
-    await prisma.modelCreditEntry.update({
+    await prisma.billingEntry.update({
       where: { id: unreadable },
       data: { allocations: [{ lotId: monthly.id, amountMicros: "8000000" }] },
     });
@@ -779,7 +796,7 @@ dbTests("model credits ledger", () => {
     expect(await balance()).toBe(10_000_000n);
     expect(await lots()).toBe(10_000_000n);
     expect(
-      (await prisma.modelCreditEntry.findUniqueOrThrow({ where: { id: unreadable } })).fundedMicros,
+      (await prisma.billingEntry.findUniqueOrThrow({ where: { id: unreadable } })).fundedMicros,
     ).toBe(3_000_000n);
   });
   it("rejects a replay that changes an invoice service period", async () => {

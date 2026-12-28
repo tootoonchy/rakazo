@@ -23,11 +23,11 @@ export function costMarkup(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 /**
- * The markup on a paid service call. A deployment that sets `COST_MARKUP` charges every kind of
- * cost at it; without one the paid services keep `upstream`, their own markup.
+ * Whether `COST_MARKUP` sets the price of every kind of cost. Without it the billing
+ * configuration's own multiples do.
  */
-export function paidServiceMarkup(upstream: number, env: NodeJS.ProcessEnv = process.env): number {
-  return env.COST_MARKUP?.trim() ? costMarkup(env) : upstream;
+export function costMarkupSet(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.COST_MARKUP?.trim());
 }
 
 /**
