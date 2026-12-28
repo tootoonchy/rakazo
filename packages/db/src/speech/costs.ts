@@ -3,6 +3,7 @@ import type { VoiceUsage } from "@rakazo/adapter-kit";
 import {
   ClientError,
   MODEL_CREDIT_CAP_REACHED_ERROR,
+  MODEL_CREDIT_DAILY_CAP_ERROR,
   MODEL_CREDITS_EXHAUSTED_ERROR,
   sanitizeJsonValue,
 } from "@rakazo/core";
@@ -104,6 +105,9 @@ async function holdSpeech(
       throw new ClientError("TOO_MANY_REQUESTS", SPEECH_CREDITS_REFUSAL);
     if (error instanceof Error && error.message === MODEL_CREDIT_CAP_REACHED_ERROR)
       throw new ClientError("TOO_MANY_REQUESTS", MODEL_CREDIT_CAP_REACHED_ERROR);
+    // Modified by Agental: the day's cap is the caller's limit too, not a server failure.
+    if (error instanceof Error && error.message === MODEL_CREDIT_DAILY_CAP_ERROR)
+      throw new ClientError("TOO_MANY_REQUESTS", MODEL_CREDIT_DAILY_CAP_ERROR);
     throw error;
   }
 }

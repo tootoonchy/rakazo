@@ -3,6 +3,7 @@ import {
   BillingKindLimitError,
   ClientError,
   MODEL_CREDIT_CAP_REACHED_ERROR,
+  MODEL_CREDIT_DAILY_CAP_ERROR,
   MODEL_CREDITS_EXHAUSTED_ERROR,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -108,7 +109,9 @@ export function hostedMediaBilling(
         const reason =
           error instanceof BillingKindLimitError
             ? MEDIA_REFUSALS.limit(kind)
-            : error instanceof ClientError
+            : // Modified by Agental: the day's cap says itself when work can go on.
+              error instanceof ClientError ||
+                (error instanceof Error && error.message === MODEL_CREDIT_DAILY_CAP_ERROR)
               ? error.message
               : error instanceof Error &&
                   [MODEL_CREDITS_EXHAUSTED_ERROR, MODEL_CREDIT_CAP_REACHED_ERROR].includes(

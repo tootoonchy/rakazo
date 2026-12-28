@@ -10,6 +10,7 @@ import type {
 } from "@rakazo/adapter-kit";
 import { MediaGenerationError } from "@rakazo/adapter-kit";
 import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
+import { MODEL_CREDIT_DAILY_CAP_ERROR } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
   asSystem,
@@ -611,6 +612,15 @@ describePostgres("background video delivery (PostgreSQL)", () => {
       0,
     );
     expect(await h.balance()).toBe(1_500_000n);
+  });
+
+  it("tells a member the day's cap refused a picture", async () => {
+    const h = await setup();
+    await h.bill(100);
+    vi.stubEnv("DAILY_CREDIT_CAP_CENTS", "1");
+    h.media.prices.imageMicros = 40_000;
+    expect(await h.image()).toEqual({ error: MODEL_CREDIT_DAILY_CAP_ERROR });
+    expect(await h.balance()).toBe(1_000_000n);
   });
 
   it("charges a finished video its held price and releases one that failed", async () => {

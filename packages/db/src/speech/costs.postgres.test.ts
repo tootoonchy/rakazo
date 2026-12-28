@@ -1,4 +1,4 @@
-import { BillingKindLimitError } from "@rakazo/core";
+import { BillingKindLimitError, MODEL_CREDIT_DAILY_CAP_ERROR } from "@rakazo/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { billingConfiguration } from "../billing/billing-configuration.js";
 import {
@@ -120,6 +120,16 @@ suite("operator speech costs (PostgreSQL)", () => {
     else await system.deploymentSettings.delete({ where: { id: "default" } });
     await db.prisma.$disconnect();
     await db.pool.end();
+  });
+
+  it("refuses speech past the day's cap as the caller's limit", async () => {
+    vi.stubEnv("DAILY_CREDIT_CAP_CENTS", "10");
+    // The request may take $0.20 of credits, and the day allows $0.10.
+    await expect(admit()).rejects.toMatchObject({
+      kind: "TOO_MANY_REQUESTS",
+      message: MODEL_CREDIT_DAILY_CAP_ERROR,
+    });
+    expect(await balance()).toBe(1_500_000n);
   });
 
   it("holds the most a request can cost at the speech multiple and charges what it cost", async () => {

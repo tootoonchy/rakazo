@@ -69,7 +69,7 @@ shows upstream's copy.
 - **Report.** `GET /api/v1/service/usage?month=YYYY-MM` on the service API gives, per provisioned
   project: real cost, credits taken, and credits granted from payments that month. Computer time
   is reported beside the model calls (`computer_cost_usd`, `computer_charged_usd`), and so is
-  what paid services took (`services_charged_usd`).
+  what paid services, speech, images and video took (`services_charged_usd`).
 - **Computer time from credits.** With `COMPUTER_USAGE_BILLING=credits`, a run that starts for
   an organization on credits carries its hourly rate (upstream's rates: $0.05, $0.10 or $0.20
   an hour by size, $0.20 for a provider that does not report a size). Its time is taken at each
