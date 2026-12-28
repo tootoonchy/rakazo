@@ -1,5 +1,17 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import type { ByokTierTerms } from "../billing/billing.js";
+import type { ComputerSize } from "../computers/computer.js";
+
+/** The one own-key plan a brand sells: its price, and the computer time and size it includes. */
+export type OwnKeyPlan = {
+  name: string;
+  monthlyPriceCents: number;
+  /** Null offers the plan monthly only. */
+  annualPriceCents: number | null;
+  /** What the plan may spend on computers each month. */
+  computerAllowanceCents: number;
+  /** The largest computer size the plan runs. */
+  computerSize: ComputerSize;
+};
 
 /**
  * The white-label in one place. Everything a person sees that names the product, links to its
@@ -28,17 +40,15 @@ export type Brand = {
   mark: "square" | "dot";
   /** Which ready-made bots it offers; "humanic" also gives a new account the whole team. */
   bots: "agental" | "humanic";
-  /** The letters before a task's number on new boards; empty keeps the database default. */
-  ticketPrefix: string;
   /** Prompts that ask people to star or support the upstream project. */
   upstreamPromos: boolean;
   /** Where the code this product is built from lives, for the open-source credits. */
   source: { name: string; url: string; license: string };
   /**
-   * The one own-key plan this brand sells, in place of upstream's tiers; null sells upstream's.
-   * It takes Standard's place, the plan every organization starts on.
+   * The one own-key plan this brand sells, in place of the billing configuration's tiers; null
+   * sells the configured tiers. It takes Standard's place, the plan every organization starts on.
    */
-  ownKeyPlan: ByokTierTerms | null;
+  ownKeyPlan: OwnKeyPlan | null;
   /** The most credits an organization that has not paid yet may buy at once; null is no limit. */
   firstPurchaseMaxCents: number | null;
 };
@@ -71,7 +81,6 @@ const UPSTREAM: Brand = {
   iconPath: "",
   mark: "square",
   bots: "agental",
-  ticketPrefix: "",
   upstreamPromos: true,
   source: { name: UPSTREAM_NAME, url: "https://github.com/elie222/rakazo", license: "Apache-2.0" },
   ownKeyPlan: null,
@@ -100,7 +109,6 @@ const AGENTAL: Brand = {
   iconPath: "/brand/agental",
   mark: "square",
   bots: "agental",
-  ticketPrefix: "",
   upstreamPromos: false,
   source: UPSTREAM.source,
   // $99 a month or ten months a year, with the computer time and size of upstream's $99 tier.
@@ -135,7 +143,6 @@ const HUMANIC: Brand = {
   iconPath: "/brand/humanic",
   mark: "dot",
   bots: "humanic",
-  ticketPrefix: "HUM",
   // Humanic's prices are not decided. Until they are, billing offers upstream's plans and limit.
   ownKeyPlan: null,
   firstPurchaseMaxCents: UPSTREAM.firstPurchaseMaxCents,

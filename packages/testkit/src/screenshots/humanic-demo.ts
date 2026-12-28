@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import type { MessageBlock } from "@rakazo/contracts";
-import { allocateTicketNumber, createDb, createThreadMessage, ensureBoard } from "@rakazo/db";
+import { createDb, createThreadMessage } from "@rakazo/db";
 import { startIosScreenshotBackend } from "./ios-screenshot-backend.js";
 import { ensurePlan, ensureUser, rpc } from "./ios-screenshot-seed.js";
 
@@ -60,7 +60,7 @@ const bots: Record<string, Bot> = Object.fromEntries(
 );
 const group = await call<Bot>("groups/create", {
   name: "Episode 12",
-  botIds: ["Chief", "Podcast Producer", "Social Media Manager"].map((name) => bots[name]!.id),
+  botIds: ["Podcast Producer", "Social Media Manager", "Guest Booker"].map((name) => bots[name]!.id),
 });
 await p.message.deleteMany({ where: { threadId: bots.Chief!.threadId } });
 
@@ -97,8 +97,8 @@ await user(group.threadId, "Episode 12 comes out Thursday. What is left?");
 await say(P, text("The show notes are done. I need your yes on the title."), group.threadId);
 await say(M, text("Five posts are drafted. Each uses a quote from the recording."), group.threadId);
 await say(
-  C,
-  text("Two things are left, the title and the first post. I put both on the board."),
+  G,
+  text("The guest confirmed. Two things are left, the title and the first post."),
   group.threadId,
 );
 
@@ -156,8 +156,6 @@ for (const [bot, name, prompt, cron] of routines)
     notify: true,
   });
 
-await p.user.update({ where: { id: me.userId }, data: { labs: ["board"] } });
-const board = await ensureBoard(p, me.spaceId);
 const tickets: [string, string, Bot][] = [
   ["Pick a photo for episode 12", "todo", B],
   ["Find a guest for episode 13", "todo", G],
@@ -171,20 +169,33 @@ const tickets: [string, string, Bot][] = [
   ["News brief for Monday", "done", N],
   ["Publish show notes for episode 11", "done", P],
 ];
+const tasks = await call<{ id: string }>("collections/create", {
+  name: "Tasks",
+  icon: "square-kanban",
+  fields: [
+    { id: "title", name: "Task", type: "text", primary: true, required: true },
+    { id: "agent", name: "Agent", type: "text" },
+    {
+      id: "status",
+      name: "Status",
+      type: "select",
+      options: [
+        { id: "todo", label: "To do" },
+        { id: "doing", label: "In progress" },
+        { id: "review", label: "Your review" },
+        { id: "done", label: "Done" },
+      ],
+    },
+  ],
+  views: [
+    { id: "board", name: "Board", type: "board", groupByFieldId: "status" },
+    { id: "table", name: "Table", type: "table" },
+  ],
+});
 for (const [title, status, bot] of tickets)
-  await p.$transaction(async (tx) => {
-    await tx.ticket.create({
-      data: {
-        boardId: board.id,
-        spaceId: me.spaceId,
-        number: await allocateTicketNumber(tx, board.id),
-        title,
-        status: status as never,
-        assigneeBotId: bot.id,
-        createdByUserId: me.userId,
-        completedAt: status === "done" ? new Date() : null,
-      },
-    });
+  await call("collections/records/save", {
+    collectionId: tasks.id,
+    values: { title, status, agent: bot.name },
   });
 for (const [scope, bot, path, content] of [
   [

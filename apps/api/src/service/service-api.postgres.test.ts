@@ -1,6 +1,6 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import type { PrismaClient } from "@rakazo/db";
-import { asSystem, createDb, projectContextForSpace } from "@rakazo/db";
+import { asSystem, createDb, projectContextOf } from "@rakazo/db";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ServiceApiDeps } from "./service-api.js";
@@ -14,6 +14,13 @@ dbTests("service API: describing a project (PostgreSQL)", () => {
   const spaceId = `service-project-${process.pid}-${Date.now()}`;
   const app = new Hono();
   let system: PrismaClient;
+  const projectContextForSpace = async (id: string) => {
+    const space = await system.space.findUnique({
+      where: { id },
+      select: { organization: { select: { id: true, metadata: true } } },
+    });
+    return projectContextOf(space?.organization);
+  };
   let close: () => Promise<void>;
 
   const post = (body: unknown, token = secret) =>
@@ -58,7 +65,7 @@ dbTests("service API: describing a project (PostgreSQL)", () => {
       space_id: spaceId,
       project: { type: "store", name: "Blue Kettle", phase: "building" },
     });
-    expect(await projectContextForSpace(system, spaceId)).toEqual({
+    expect(await projectContextForSpace(spaceId)).toEqual({
       type: "store",
       name: "Blue Kettle",
       phase: "building",

@@ -25,6 +25,7 @@ import {
   SHIPPED_BOT_AVATAR_VIEWBOX,
   shippedBotAvatarShapePath,
 } from "@rakazo/core";
+import { proactiveStar } from "@rakazo/ui-tokens";
 import type { ComponentProps, CSSProperties } from "react";
 import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from "react";
 import { useBotAvatarActivity } from "./bot-avatar-activity.js";
@@ -85,6 +86,7 @@ export function defaultBotAvatarValue(rawColor: string): string {
 }
 
 export interface BotAvatarProps {
+  isPrimary?: boolean;
   color: string;
   avatarSet?: BotAvatarSet;
   activity?: LogoAvatarActivity;
@@ -111,11 +113,11 @@ const TILE_COLORS: Record<string, string> = {
 const FACE_COLOR = "#F3F1EA";
 
 /** A bot's face in milky white on a square tile of its own matte color. */
-export const BotAvatar = memo(function BotAvatar({ className, ...props }: BotAvatarProps) {
+function BotTile({ className, ...props }: BotAvatarProps) {
   const { color = "#F97316", identity = "", size = 36 } = props;
   const parsed = parseBotAvatar(color, identity);
   if (parsed.isImage || isIllustratedSet(props.avatarSet)) {
-    return <BotFace {...props} className={className} />;
+    return <AvatarFace {...props} className={className} />;
   }
   const def = resolvePersonaColorDef(identity || parsed.color || "agent", parsed.color);
   const tile = TILE_COLORS[def.id] ?? `oklch(from ${def.hex} .49 .075 h)`;
@@ -126,7 +128,7 @@ export const BotAvatar = memo(function BotAvatar({ className, ...props }: BotAva
       className={cn("rakazo-bot-tile grid shrink-0 place-items-center overflow-hidden", className)}
       style={{ width: size, height: size, backgroundColor: tile, color: tile }}
     >
-      <BotFace
+      <AvatarFace
         {...props}
         identity={identity || parsed.color}
         color={face}
@@ -134,9 +136,34 @@ export const BotAvatar = memo(function BotAvatar({ className, ...props }: BotAva
       />
     </span>
   );
+}
+
+export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
+  if (!props.isPrimary) return <BotTile {...props} />;
+  const size = proactiveStar.size(props.size ?? 36);
+  return (
+    <div className="relative shrink-0 w-fit">
+      <BotTile {...props} />
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-px -bottom-px"
+        width={size}
+        height={size}
+        viewBox={proactiveStar.viewBox}
+      >
+        <path
+          d={proactiveStar.path}
+          fill={proactiveStar.fill}
+          stroke={proactiveStar.stroke}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
 });
 
-const BotFace = memo(function BotFace({
+function AvatarFace({
   color = "#F97316",
   avatarSet,
   activity,
@@ -255,7 +282,7 @@ const BotFace = memo(function BotFace({
       className={cn("rakazo-shape-avatar", className)}
     />
   );
-});
+}
 
 /** Only live Rakazo consumers subscribe to public activity updates. */
 function LiveLogoAvatar({

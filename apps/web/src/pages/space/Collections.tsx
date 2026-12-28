@@ -278,7 +278,7 @@ export function CollectionsPage() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
+      <header className="app-drag flex min-h-16 flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-5">
         {desktopBridge() ? <WindowChrome besideRail={rail} /> : null}
         <div className="flex min-w-36 max-w-full flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
@@ -302,7 +302,7 @@ export function CollectionsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="app-no-drag -ms-2 max-w-full min-w-0 shrink gap-1 px-2 text-body-lg font-medium text-foreground"
+                      className="app-no-drag -ms-2 max-w-[calc(100%+0.5rem)] min-w-0 shrink gap-1 px-2 text-heading2 font-semibold text-foreground"
                       aria-label={t`List: ${activeCollection.name}`}
                     />
                   }

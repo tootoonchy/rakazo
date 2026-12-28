@@ -92,15 +92,12 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
     ).id;
     const run = async (bot: string, status: string, createdAt: Date) => {
       const thread = await system.thread.create({ data: { ...owner, botId: bots[bot]! } });
-      const task = await system.task.create({
-        data: { ...owner, botId: bots[bot]!, threadId: thread.id, prompt: "Work.", status },
-      });
       return system.run.create({
         data: {
           ...owner,
           botId: bots[bot]!,
           threadId: thread.id,
-          taskId: task.id,
+          prompt: "Work.",
           trigger: "routine",
           status,
           createdAt,

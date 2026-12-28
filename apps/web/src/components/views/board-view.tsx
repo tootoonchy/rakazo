@@ -91,7 +91,7 @@ function BoardColumns({
   const canDrag = Boolean(onMoveRecord) && !changing;
 
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4">
+    <div className="flex min-h-full divide-x divide-border overflow-x-auto pb-4">
       {columns.map((column, index) => {
         const items = records.filter((record) => columnKeyOf(record) === column.id);
         if (column.id === UNASSIGNED_COLUMN && items.length === 0) return null;
@@ -100,18 +100,16 @@ function BoardColumns({
           <section
             key={column.id}
             aria-labelledby={headingId}
-            className={`flex w-72 shrink-0 flex-col rounded-xl border p-3 transition-colors ${
-              drag.isDropTarget(column.id)
-                ? "border-ring bg-muted ring-1 ring-border"
-                : "border-border bg-muted/40"
+            className={`flex min-w-52 flex-1 flex-col px-3 transition-colors first:ps-0 last:pe-0 ${
+              drag.isDropTarget(column.id) ? "bg-muted ring-1 ring-border" : ""
             }`}
             {...drag.columnProps(column.id)}
           >
-            <div className="mb-2.5 flex items-center justify-between px-1">
-              <span id={headingId} className="text-body-sm font-medium text-foreground">
+            <div className="mb-2.5 flex items-center gap-2">
+              <span id={headingId} className="text-body font-semibold text-foreground">
                 {column.label}
               </span>
-              <span className="text-caption tabular-nums text-muted-foreground">
+              <span className="text-label tabular-nums text-muted-foreground">
                 {items.length}
               </span>
             </div>
@@ -127,14 +125,14 @@ function BoardColumns({
                     type="button"
                     data-testid={`collection-board-card-${record.id}`}
                     onClick={() => onSelectRecord(record)}
-                    className={`rounded-lg border border-border bg-card p-3 text-start transition-colors hover:bg-accent/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${
+                    className={`border border-border bg-background p-3 text-start transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${
                       canDrag ? "cursor-grab" : ""
                     }`}
                     {...drag.cardProps(record.id)}
                   >
-                    <div className="truncate text-body font-medium text-foreground">{title}</div>
+                    <div className="wrap-break-word text-body font-medium text-foreground">{title}</div>
                     {meta ? (
-                      <div className="mt-1 truncate text-body-sm text-muted-foreground">{meta}</div>
+                      <div className="mt-1 truncate text-label text-muted-foreground">{meta}</div>
                     ) : null}
                   </button>
                 );

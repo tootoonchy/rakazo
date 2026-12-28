@@ -5,9 +5,9 @@ import {
   computersBilledToCredits,
   computerTimeCostUsd,
   costMarkup,
+  costMarkupSet,
   coveredCostUsd,
   creditsGrantedCents,
-  paidServiceMarkup,
 } from "./cost-markup.js";
 
 describe("cost markup", () => {
@@ -56,10 +56,10 @@ describe("cost markup", () => {
     );
   });
 
-  it("charges paid services at the deployment's markup when it sets one, else at their own", () => {
-    expect(paidServiceMarkup(1.2, {})).toBe(1.2);
-    expect(paidServiceMarkup(1.2, { COST_MARKUP: "2" })).toBe(2);
-    expect(() => paidServiceMarkup(1.2, { COST_MARKUP: "abc" })).toThrow("COST_MARKUP");
+  it("sets every price only where the deployment names a markup", () => {
+    expect(costMarkupSet({})).toBe(false);
+    expect(costMarkupSet({ COST_MARKUP: " " })).toBe(false);
+    expect(costMarkupSet({ COST_MARKUP: "1" })).toBe(true);
   });
 
   it("refuses a markup that would sell below cost or is not a number", () => {

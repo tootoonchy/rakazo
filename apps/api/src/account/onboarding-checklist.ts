@@ -148,7 +148,7 @@ export async function getOnboardingChecklist(
     onboardingRewardSource(actor.userId, stepId),
   );
   const existing = creditsEnabled
-    ? await deps.prisma.modelCreditEntry.findMany({
+    ? await deps.prisma.billingEntry.findMany({
         where: { source: { in: allSources } },
         select: { source: true },
       })

@@ -50,15 +50,12 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
     });
 
     const thread = await system.thread.create({ data: { ...owner, botId: content } });
-    const task = await system.task.create({
-      data: { ...owner, botId: content, threadId: thread.id, prompt: "Post.", status: "completed" },
-    });
     const run = await system.run.create({
       data: {
         ...owner,
         botId: content,
         threadId: thread.id,
-        taskId: task.id,
+        prompt: "Work.",
         status: "completed",
         trigger: "routine",
       },
