@@ -129,6 +129,9 @@ dbTests("service API: the project hub's tickets (PostgreSQL)", () => {
     const { collectionId } = await system.collectionRecord.findUniqueOrThrow({
       where: { id: recordId },
     });
+    // What the copy from an old board leaves, so the ticket is not copied again.
+    const copied = { spaceId: id, collectionId, recordId, kind: "source", value: "board_ticket:3" };
+    await system.collectionRecordKey.create({ data: copied });
     await client.collections.records.save({
       collectionId,
       recordId,
@@ -136,6 +139,7 @@ dbTests("service API: the project hub's tickets (PostgreSQL)", () => {
       // A save cannot take another ticket's place at the hub.
       keys: [{ kind: "source", value: "hub_ticket:task_2" }],
     });
+    expect(await system.collectionRecordKey.count({ where: copied })).toBe(1);
 
     expect(await wokenRuns("Content")).toBe(1);
     await vi.waitFor(() => expect(sent).toHaveLength(1));

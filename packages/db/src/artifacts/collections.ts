@@ -28,7 +28,7 @@ import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { removeArchivedCollectionPins } from "../pages/sidebar-pins.js";
 import type { ThreadEvents } from "../threads/events.js";
-import { hubTicketKey, isHubTicketKey } from "./hub-ticket-key.js";
+import { isServerKey, SERVER_KEY_PREFIXES } from "./hub-ticket-key.js";
 
 const CollectionFieldsArraySchema = z.array(CollectionFieldSchema);
 const CollectionViewsArraySchema = z.array(CollectionViewSchema);
@@ -613,10 +613,10 @@ export async function saveCollectionRecord(
     }
     return { kind: k.kind, value };
   });
-  // Modified by Agental: a ticket's tie to the project hub is the server's to keep.
+  // Modified by Agental: a ticket's ties to the hub and to its old board are the server's to keep.
   const dedupedKeys = Array.from(
     new Map(normalizedKeys.map((k) => [`${k.kind}\0${k.value}`, k])).values(),
-  ).filter((k) => !isHubTicketKey(k));
+  ).filter((k) => !isServerKey(k));
 
   const saved = await prisma.$transaction(async (tx) => {
     let targetRecordId = input.recordId ?? null;
@@ -727,7 +727,10 @@ export async function saveCollectionRecord(
           where: {
             spaceId: actor.spaceId,
             recordId: recordRow.id,
-            NOT: { kind: "source", value: { startsWith: hubTicketKey("").value } },
+            NOT: {
+              kind: "source",
+              OR: SERVER_KEY_PREFIXES.map((prefix) => ({ value: { startsWith: prefix } })),
+            },
           },
         });
       } else if (matchedByKey && dedupedKeys.length > 0) {

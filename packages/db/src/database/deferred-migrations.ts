@@ -62,10 +62,35 @@ export async function heldBackMigrations(
       const previous = new Set(previousMigrations);
       for (const name of pending) if (!previous.has(name)) held.add(name);
     }
+    if (pending.includes(DROP_LEGACY_BOARDS) && (await hasUncopiedTickets(client)))
+      held.add(DROP_LEGACY_BOARDS);
     return [...held];
   } finally {
     await client.end();
   }
+}
+
+/**
+ * Modified by Agental: the worker copies the old boards into Collections when it starts. One that
+ * stops before the copy, over a missing setting say, is restarted by its host, and that restart
+ * runs migrations again. The drop waits for the copies, so it cannot remove the only tickets.
+ */
+const DROP_LEGACY_BOARDS = "20270316010000_drop_legacy_boards";
+async function hasUncopiedTickets(client: Client): Promise<boolean> {
+  const { rows: tables } = await client.query<{ tickets: boolean; keys: boolean }>(
+    `SELECT to_regclass('tickets') IS NOT NULL AS tickets,
+            to_regclass('collection_record_keys') IS NOT NULL AS keys`,
+  );
+  if (!tables[0]?.tickets) return false;
+  const { rows } = await client.query<{ uncopied: boolean }>(
+    tables[0].keys
+      ? `SELECT EXISTS (SELECT 1 FROM tickets t WHERE NOT EXISTS (
+           SELECT 1 FROM collection_record_keys k
+           WHERE k."spaceId" = t."spaceId" AND k.kind = 'source' AND k.value = 'board_ticket:' || t.id
+         )) AS uncopied`
+      : "SELECT EXISTS (SELECT 1 FROM tickets) AS uncopied",
+  );
+  return Boolean(rows[0]?.uncopied);
 }
 
 async function forgetHeldBack(migrationUrl: string, names: string[]) {

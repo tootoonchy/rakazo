@@ -6,6 +6,7 @@ import {
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { RoutineSubscriptionsSchema } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { ClientError, routinesMatchingAppTrigger } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -209,7 +210,10 @@ export function mountAppTriggerWebhookRoutes(app: Hono, deps: AppTriggerWebhookD
     c.header("Referrer-Policy", "no-referrer");
     const actor = await authenticate(c.req.raw);
     if (!actor) {
-      return c.text("Sign in to Rakazo in this browser, then connect the account again.", 401);
+      return c.text(
+        `Sign in to ${BRAND.name} in this browser, then connect the account again.`,
+        401,
+      );
     }
     const provider = c.req.param("provider")?.trim();
     const { state, code, installation_id: installationId, error } = c.req.query();

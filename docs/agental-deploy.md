@@ -94,8 +94,9 @@ integration provider setup is not changed.
 | `UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` | Left unset: an approval nobody answers in a routine expires after 30 minutes and the bot says so.                                                                                 |
 
 The ticket board is now a collection named Board. The worker copies every board into one when it
-first starts on this release, and the next deploy after that removes the old tables. Before that
-second deploy, check that the copied boards look right: the old tables are the way back. Tickets the
+first starts on this release, and the next deploy after that removes the old tables, once every
+ticket has its copy. The database migrates before the settings are checked, so set
+`BILLING_CONFIGURATION` and take a backup before the first deploy. Before that second deploy, check that the copied boards look right: the old tables are the way back. Tickets the
 hub created keep their `external_id`, but their `ticket_id` changes, so a hub finds them by
 `external_id`.
 

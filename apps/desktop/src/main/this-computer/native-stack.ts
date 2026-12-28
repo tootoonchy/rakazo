@@ -8,6 +8,7 @@ import type {
   DesktopLocalStackState,
   DesktopUpdateState,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { tryLockMacStack } from "@rakazo/core/node/desktop-stack-lock";
 import type { ForkNode } from "@rakazo/core/node/node-process";
 import { STOP_WITH_COMPUTERS_SIGNAL } from "@rakazo/core/node/shutdown-signals";
@@ -341,7 +342,7 @@ export class NativeStackController extends StackLifecycle {
     this.push({ type: "check-start" });
     if (!this.claimStack()) {
       throw new StartFailure(servicesFailed(), [
-        "Another Rakazo app manages this Mac’s server. Quit that app before starting it here.",
+        `Another ${BRAND.name} app manages this Mac’s server. Quit that app before starting it here.`,
       ]);
     }
     await this.stopServices();

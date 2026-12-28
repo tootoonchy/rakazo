@@ -8,6 +8,10 @@ export const hubTicketKey = (externalId: string) => ({
   value: `${PREFIX}${externalId}`,
 });
 
-/** Whether a key is the hub's, which only the server writes: a save neither adds nor removes it. */
-export const isHubTicketKey = (key: { kind: string; value: string }) =>
-  key.kind === "source" && key.value.startsWith(PREFIX);
+/**
+ * The "source" keys only the server writes, so a save neither adds nor removes them: the hub's, and
+ * the one that says an old board's ticket was copied, without which it would be copied again.
+ */
+export const SERVER_KEY_PREFIXES = [PREFIX, "board_ticket:"];
+export const isServerKey = (key: { kind: string; value: string }) =>
+  key.kind === "source" && SERVER_KEY_PREFIXES.some((prefix) => key.value.startsWith(prefix));

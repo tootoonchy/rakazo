@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { ProductAnalytics } from "@rakazo/adapter-kit";
 import type { Actor, Bot } from "@rakazo/contracts";
 import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, personalOrganizationSlug, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -17,7 +18,8 @@ function rakazoId(actor: Actor) {
 function rakazoInput(actor: Actor) {
   return {
     id: rakazoId(actor),
-    name: "Rakazo",
+    // Modified by Agental: the first bot carries the brand's name.
+    name: BRAND.name,
     description: "",
     instructions: "",
     notifyOnFinish: true,

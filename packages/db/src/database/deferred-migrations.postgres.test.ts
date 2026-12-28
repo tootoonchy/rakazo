@@ -99,6 +99,34 @@ dbTests("deferred migrations", () => {
     await expect(heldBackMigrations(fresh.toString(), dir, [])).resolves.toEqual([]);
   });
 
+  it("keeps the old boards until every ticket has its copy", async () => {
+    const schema = `deferred_boards_${stamp}`;
+    const url = new URL(databaseUrl!);
+    url.searchParams.set("options", `-c search_path=${schema}`);
+    const held = async () =>
+      (await heldBackMigrations(url.toString(), dir)).includes("20270316010000_drop_legacy_boards");
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    try {
+      await client.query(`
+        CREATE TABLE "${schema}"._prisma_migrations
+          (migration_name TEXT, finished_at TIMESTAMPTZ, rolled_back_at TIMESTAMPTZ);
+        INSERT INTO "${schema}"._prisma_migrations VALUES ('earlier', now(), NULL);
+        CREATE TABLE "${schema}".tickets (id TEXT, "spaceId" TEXT);
+        CREATE TABLE "${schema}".collection_record_keys ("spaceId" TEXT, kind TEXT, value TEXT);
+        INSERT INTO "${schema}".tickets VALUES ('one', 'space'), ('two', 'space');
+        INSERT INTO "${schema}".collection_record_keys
+          VALUES ('space', 'source', 'board_ticket:one'), ('other', 'source', 'board_ticket:two')`);
+      expect(await held()).toBe(true);
+      expect(await held()).toBe(true);
+      await client.query(
+        `INSERT INTO "${schema}".collection_record_keys VALUES ('space', 'source', 'board_ticket:two')`,
+      );
+      expect(await held()).toBe(false);
+    } finally {
+      await client.query(`DROP SCHEMA "${schema}" CASCADE`);
+    }
+  });
+
   it("applies ordinary migrations at once and a deferred drop on the next run", async () => {
     await deployMigrations({ migrationUrl: databaseUrl!, dbPackageDir, migrationsDir: dir });
     expect(await columns()).toEqual(["gone", "id"]);
