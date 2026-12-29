@@ -28,17 +28,15 @@ export function reportTicketsToHub(
   prisma: PrismaClient,
   env: Pick<AppEnv, "projectHub" | "serviceHubs">,
 ): TicketChangeNotifier | undefined {
-  const hubs = (env.serviceHubs ?? []).flatMap((h) =>
-    h.url && h.hubSecret
-      ? [{ prefix: hubPrefix(h.id), hub: { url: h.url, secret: h.hubSecret } }]
-      : [],
-  );
-  if (!env.projectHub && !hubs.length) return undefined;
-  return forwardTicketChanges({
-    prisma,
-    ...(env.projectHub ? { hub: env.projectHub } : {}),
-    ...(hubs.length ? { hubs } : {}),
-  });
+  const hubs = [
+    ...(env.projectHub ? [{ prefix: hubPrefix(), hub: env.projectHub }] : []),
+    ...(env.serviceHubs ?? []).flatMap((h) =>
+      h.url && h.hubSecret
+        ? [{ prefix: hubPrefix(h.id), hub: { url: h.url, secret: h.hubSecret } }]
+        : [],
+    ),
+  ];
+  return hubs.length ? forwardTicketChanges({ prisma, hubs }) : undefined;
 }
 
 /** Mounts the service API when `SERVICE_API_SECRET` is set; without it the routes do not exist. */

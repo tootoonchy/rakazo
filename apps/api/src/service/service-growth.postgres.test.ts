@@ -27,7 +27,7 @@ dbTests("service API: growth channels for the dashboard (PostgreSQL)", () => {
       data: { id, name: "Owner", email: `${id}@example.test`, emailVerified: true },
     });
     await system.organization.create({
-      data: { id, name: "Kettle", slug: id, createdAt: new Date() },
+      data: { id, name: "Kettle", slug: `project-${id}`, createdAt: new Date() },
     });
     for (const spaceId of [id, quiet]) {
       await system.space.create({ data: { id: spaceId, organizationId: id, name: "Kettle" } });

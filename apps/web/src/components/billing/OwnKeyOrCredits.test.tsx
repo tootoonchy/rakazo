@@ -63,9 +63,14 @@ async function click(label: string) {
 }
 
 it("says what part of a monthly payment is credits when the deployment charges a fee", async () => {
-  await render({ ...status, monthlyPlatformFeeCents: 1000 });
+  await render({ ...status, monthlyPlatformFeeCents: 5000 });
   expect(container.textContent).toContain("of model credits.");
   expect(container.textContent).not.toContain("AI usage included.");
+  // The fee uses up the $20 and $50 plans, so the picker starts on the first that includes credits.
+  await click("Subscribe to AI included");
+  expect(billing.purchaseCredits).toHaveBeenCalledWith(
+    expect.objectContaining({ amountCents: 10_000, monthly: true }),
+  );
 });
 
 it("sells the own-key plan and monthly credits as separate purchases", async () => {

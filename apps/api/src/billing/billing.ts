@@ -593,7 +593,7 @@ export function createBillingService(deps: {
       if (!modelCredits || !provider.createCreditCheckout) throw new ORPCError("NOT_FOUND");
       if (deps.managedModelsAvailable === false) throw new ORPCError("PRECONDITION_FAILED");
       const { organizationId } = await managedOrganization(actor);
-      await assertCreditAmountOffered(prisma, organizationId, input.amountCents);
+      await assertCreditAmountOffered(prisma, organizationId, input);
       const account = await billingAccountFor(actor, organizationId);
       await creditAccount(prisma, organizationId);
       try {

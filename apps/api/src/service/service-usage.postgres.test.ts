@@ -76,4 +76,24 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
       credits_granted_usd: 10,
     });
   });
+
+  it("leaves credits that have expired out of the balance", async () => {
+    const credits = async () => {
+      const response = await app.request(`${SERVICE_API_PATH}/credits?space_id=${id}`, {
+        headers: { authorization: `Bearer ${secret}` },
+      });
+      return (await response.json()) as { has_account: boolean; balance_usd: number };
+    };
+    const { balance_usd: before } = await credits();
+    const lapsed = { id: `${id}-lapsed`, amountCents: 10_000 };
+    await reconcileCreditPurchase(prisma, id, lapsed);
+    expect((await credits()).balance_usd).toBeCloseTo(before + 100, 6);
+    // Its month ended and nothing has cleared it yet.
+    await system.modelCreditLot.updateMany({
+      where: { organizationId: id, amountMicros: 100_000_000n },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+    expect(await credits()).toMatchObject({ has_account: true });
+    expect((await credits()).balance_usd).toBeCloseTo(before, 6);
+  });
 });

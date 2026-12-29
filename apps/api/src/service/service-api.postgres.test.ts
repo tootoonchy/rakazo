@@ -31,7 +31,7 @@ dbTests("service API: describing a project (PostgreSQL)", () => {
       await db.pool.end();
     };
     await system.organization.create({
-      data: { id: spaceId, name: "Kettle", slug: spaceId, createdAt: new Date() },
+      data: { id: spaceId, name: "Kettle", slug: `project-${spaceId}`, createdAt: new Date() },
     });
     await system.space.create({
       data: { id: spaceId, organizationId: spaceId, name: "Kettle", isDefault: true },
@@ -74,5 +74,25 @@ dbTests("service API: describing a project (PostgreSQL)", () => {
     const unknownSpace = await post({ ...body, space_id: "no-such-space" });
     expect(unknownSpace.status).toBe(404);
     expect(await unknownSpace.json()).toEqual({ error: "space_not_found" });
+  });
+
+  it("refuses an oversized body without reading all of it", async () => {
+    let read = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        read += 1;
+        if (read > 64) controller.close();
+        else controller.enqueue(new Uint8Array(64 * 1024));
+      },
+    });
+    const response = await app.request(`${SERVICE_API_PATH}/project`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret}` },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too_large" });
+    expect(read).toBeLessThan(10);
   });
 });

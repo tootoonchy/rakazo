@@ -15,6 +15,7 @@ dbTests("service API: several hubs on one deployment (PostgreSQL)", () => {
   const run = `${process.pid}-${Date.now()}`;
   const mainSpace = `hubs-main-${run}`;
   const visaSpace = `hubs-visa-${run}`;
+  const ownSpace = `hubs-own-${run}`;
   const app = new Hono();
   let system: PrismaClient;
   let close: () => Promise<void>;
@@ -36,6 +37,7 @@ dbTests("service API: several hubs on one deployment (PostgreSQL)", () => {
     for (const [id, slug] of [
       [mainSpace, `${hubPrefix()}${run}`],
       [visaSpace, `${hubPrefix("visa")}${run}`],
+      [ownSpace, `org-${run}`],
     ] as const) {
       await system.organization.create({
         data: { id, name: "Kettle", slug, createdAt: new Date() },
@@ -53,7 +55,9 @@ dbTests("service API: several hubs on one deployment (PostgreSQL)", () => {
 
   afterAll(async () => {
     if (!system) return;
-    await system.organization.deleteMany({ where: { id: { in: [mainSpace, visaSpace] } } });
+    await system.organization.deleteMany({
+      where: { id: { in: [mainSpace, visaSpace, ownSpace] } },
+    });
     await close();
   });
 
@@ -64,6 +68,8 @@ dbTests("service API: several hubs on one deployment (PostgreSQL)", () => {
     expect(crossed.status).toBe(404);
     expect(await crossed.json()).toEqual({ error: "space_not_found" });
     expect((await describeProject(visaSpace, main)).status).toBe(404);
+    // A Space a person made in the app belongs to no hub.
+    expect((await describeProject(ownSpace, main)).status).toBe(404);
     expect((await describeProject(visaSpace, "not-a-hub-secret-0123456789abcdef")).status).toBe(
       401,
     );

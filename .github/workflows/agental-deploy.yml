@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 45
     environment: ${{ github.event.inputs.target || 'staging' }}
     concurrency:
-      group: agental-deploy-${{ github.event.inputs.target || 'staging' }}
+      group: agental-deploy-${{ github.event.inputs.target || 'staging' }}-${{ matrix.service }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 45
     environment: production
     concurrency:
-      group: agental-deploy-production
+      group: agental-deploy-production-${{ matrix.service }}
       cancel-in-progress: false
     permissions:
       contents: read

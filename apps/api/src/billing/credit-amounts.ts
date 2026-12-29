@@ -3,6 +3,7 @@ import { MODEL_CREDIT_AMOUNTS } from "@rakazo/contracts";
 import { BRAND } from "@rakazo/contracts/brand";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
+import { monthlyPlatformFeeCents } from "@rakazo/db";
 
 /**
  * Large first purchases are often reversed, so an organization that has not paid yet buys less.
@@ -19,6 +20,12 @@ class CreditAmountNotOfferedError extends ClientError {
       "Choose a smaller amount for your first purchase.",
       "CREDIT_AMOUNT_NOT_OFFERED",
     );
+  }
+}
+
+class MonthlyAmountNotOfferedError extends ClientError {
+  constructor() {
+    super("FORBIDDEN", "Choose a larger monthly plan.", "CREDIT_AMOUNT_NOT_OFFERED");
   }
 }
 
@@ -55,8 +62,10 @@ export async function creditAmountsFor(
 export async function assertCreditAmountOffered(
   prisma: PrismaClient,
   organizationId: string,
-  amountCents: number,
+  { amountCents, monthly }: { amountCents: number; monthly: boolean },
 ): Promise<void> {
+  // The monthly fee would take the whole payment and leave no credits.
+  if (monthly && amountCents <= monthlyPlatformFeeCents()) throw new MonthlyAmountNotOfferedError();
   if (amountCents > FIRST_PURCHASE_MAX_CENTS && !(await hasPaid(prisma, organizationId)))
     throw new CreditAmountNotOfferedError();
 }

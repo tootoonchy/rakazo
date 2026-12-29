@@ -170,6 +170,7 @@ export function CreditAmountSelect({
   held,
   onChange,
   monthly = false,
+  monthlyFeeCents = 0,
   compact = false,
 }: {
   /** The amounts the server lets this organization buy. */
@@ -180,6 +181,8 @@ export function CreditAmountSelect({
   onChange: (amount: HeldCreditAmount) => void;
   /** A monthly plan, priced per month beside how much usage it includes. */
   monthly?: boolean;
+  /** Modified by Agental: the part of a monthly payment that buys no usage. */
+  monthlyFeeCents?: number;
   /** As tall as the buttons around it, for a row of controls. */
   compact?: boolean;
 }) {
@@ -190,7 +193,7 @@ export function CreditAmountSelect({
       ? formatMonthlyPrice(amount, i18n.locale)
       : formatCredits(centsToCredits(amount), i18n.locale),
     usage: monthly
-      ? planUsageLabel(amount, i18n.locale)
+      ? planUsageLabel(amount, i18n.locale, monthlyFeeCents)
       : formatBillingAmount(amount, "usd", i18n.locale),
   }));
   const chosen = items.find((item) => item.value === value);

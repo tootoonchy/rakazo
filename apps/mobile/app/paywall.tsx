@@ -4,9 +4,9 @@ import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, ByokInterval, ModelCreditAmount } from "@rakazo/contracts";
 import {
   AI_PRIVACY_URL,
-  DEFAULT_MONTHLY_CREDIT_AMOUNT,
+  defaultMonthlyAmount,
   ModelCreditAmountSchema,
-  offeredCreditAmounts,
+  offeredMonthlyAmounts,
   paymentOverdue,
   SELF_HOST_URL,
 } from "@rakazo/contracts";
@@ -100,7 +100,7 @@ export default function Paywall() {
   const router = useRouter();
   const dismissible = useLocalSearchParams<{ dismissible?: string }>().dismissible === "1";
   const [plan, setPlan] = useState<Plan>("byok");
-  const [amount, setAmount] = useState<ModelCreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
+  const [chosenAmount, setAmount] = useState<ModelCreditAmount | null>(null);
   const [interval, setByokInterval] = useState<ByokInterval>("month");
   const leaving = useRef(false);
   const deletion = useAccountDeletion();
@@ -132,6 +132,7 @@ export default function Paywall() {
   const statusRead = formRead(rpcQuery("billing/status"));
   const statusQuery = useScreenQuery(statusRead);
   const status = (statusQuery.isFetchedAfterMount && statusQuery.data) || null;
+  const amount = chosenAmount ?? defaultMonthlyAmount(status);
   const loadFailed = Boolean(statusQuery.error) && !statusQuery.isFetching;
   const { refetch } = statusQuery;
   const load = () => void refetch();
@@ -616,8 +617,8 @@ export default function Paywall() {
                 label: t`${ph({ price: creditPrice })} / month`,
                 control: (
                   <MenuView
-                    actions={offeredCreditAmounts(status).map((value) => {
-                      const usage = planUsageLabel(value, dateLocale);
+                    actions={offeredMonthlyAmounts(status).map((value) => {
+                      const usage = planUsageLabel(value, dateLocale, fee);
                       return {
                         id: String(value),
                         title: usage

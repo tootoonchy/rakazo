@@ -18,9 +18,13 @@ export function centsToCredits(cents: number): number {
   return Math.max(0, Math.round((cents * CREDITS_PER_DOLLAR) / 100));
 }
 
-/** How many times the smallest plan's usage an amount buys, e.g. 2.5 for $50. */
-export function planUsageMultiple(amountCents: number): number {
-  return amountCents / MODEL_CREDIT_AMOUNTS[0];
+/**
+ * How many times the smallest plan's usage an amount buys, e.g. 2.5 for $50.
+ * Modified by Agental: a monthly fee buys no usage, so it is left out of both plans.
+ */
+export function planUsageMultiple(amountCents: number, feeCents = 0): number {
+  const smallest = MODEL_CREDIT_AMOUNTS.find((amount) => amount > feeCents);
+  return smallest ? (amountCents - feeCents) / (smallest - feeCents) : 0;
 }
 
 /**
@@ -297,6 +301,24 @@ export function offeredCreditAmounts(
   status: Pick<BillingStatus, "creditAmounts"> | null | undefined,
 ): readonly ModelCreditAmount[] {
   return status?.creditAmounts ?? MODEL_CREDIT_AMOUNTS;
+}
+
+/**
+ * Modified by Agental: the amounts sold as a monthly plan. One that the deployment's monthly fee
+ * uses up would include no credits, so it is not offered. One-time top-ups carry no fee.
+ */
+export function offeredMonthlyAmounts(
+  status: Pick<BillingStatus, "creditAmounts" | "monthlyPlatformFeeCents"> | null | undefined,
+): readonly ModelCreditAmount[] {
+  const fee = status?.monthlyPlatformFeeCents ?? 0;
+  return offeredCreditAmounts(status).filter((amount) => amount > fee);
+}
+
+/** The monthly plan a picker starts on: the smallest one offered. */
+export function defaultMonthlyAmount(
+  status: Parameters<typeof offeredMonthlyAmounts>[0],
+): ModelCreditAmount {
+  return offeredMonthlyAmounts(status)[0] ?? DEFAULT_MONTHLY_CREDIT_AMOUNT;
 }
 
 /** A subscription that stopped for want of a payment: it resumes from the billing portal. */
