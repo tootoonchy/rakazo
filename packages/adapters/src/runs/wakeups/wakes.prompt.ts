@@ -1,7 +1,3 @@
-export function ticketWakePrompt(ticket: string): string {
-  return `Work on ticket ${ticket}. Read it with ticket_get. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed.`;
-}
-
 export function purchaseWakePrompt(purchaseId: string, status: string): string {
   return `Purchase ${purchaseId} is ${status}. Use purchase_status to continue.`;
 }
@@ -21,4 +17,13 @@ export const CLOUD_AGENT_OPEN_PR = "When you finish, open a pull request with yo
 
 export function phoneCallWakePrompt(callId: string, toLabel: string, reason: string): string {
   return `Your phone call ${callId} to ${toLabel} ended (${reason}). Read it with read_phone_call, then tell the user the outcome and any next steps.`;
+}
+
+/** Modified by Agental: starts a bot on a board record it was given (see `board-records.ts`). */
+export function boardRecordWakePrompt(input: {
+  collectionId: string;
+  recordId: string;
+  ref: string;
+}): string {
+  return `Work on ${input.ref ? `ticket ${input.ref}` : "the ticket"}: record ${input.recordId} in the Board collection ${input.collectionId}. Read it with collections. Save progress with save_collection: update its status, and add each note to the end of its comments, keeping what is there, as "[YYYY-MM-DD HH:MM] your name: note" in UTC with a blank line between notes. Use ask or approval cards when user input is needed.`;
 }

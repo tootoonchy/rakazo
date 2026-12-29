@@ -48,7 +48,7 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
     await close();
   });
 
-  it("reports computer time beside the model calls: its real cost and the credits taken for it", async () => {
+  it("reports computer time and media beside the model calls: its real cost and the credits taken for it", async () => {
     vi.stubEnv("COST_MARKUP", "2");
     await reconcileCreditPurchase(prisma, id, { id: `${id}-paid`, amountCents: 1000 });
     // Credit entries are dated when their time was taken, and the purchase is dated now, so the
@@ -60,6 +60,18 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
     });
     // Ninety minutes at $0.20 an hour: $0.30 of real cost, $0.60 of credits.
     await chargeComputerRun(prisma, run.id, new Date(startedAt.getTime() + 90 * 60_000));
+    // A settled picture and one still being made: only the first has taken its credits.
+    await system.billingEntry.createMany({
+      data: [false, true].map((pending) => ({
+        source: `${id}-image-${pending}`,
+        organizationId: id,
+        amountMicros: -120_000n,
+        kind: "image",
+        provider: "test-images",
+        pending,
+        createdAt: startedAt,
+      })),
+    });
     const response = await app.request(`${SERVICE_API_PATH}/usage?month=${month}`, {
       headers: { authorization: `Bearer ${secret}` },
     });
@@ -72,7 +84,7 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
       charged_usd: 0,
       computer_cost_usd: expect.closeTo(0.3, 9),
       computer_charged_usd: expect.closeTo(0.6, 9),
-      services_charged_usd: 0,
+      services_charged_usd: expect.closeTo(0.12, 9),
       credits_granted_usd: 10,
     });
   });

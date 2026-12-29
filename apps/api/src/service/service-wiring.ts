@@ -1,9 +1,11 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { createRouterClient } from "@orpc/server";
-import type { MemoryStore } from "@rakazo/adapter-kit";
-import type { TicketChangeNotifier } from "@rakazo/adapters";
+import type { JobPublisher, MemoryStore } from "@rakazo/adapter-kit";
+import type { CollectionRecordNotifier } from "@rakazo/adapters";
+import { createBoardAssigneeWaker } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
-import type { PrismaClient } from "@rakazo/db";
+import type { Pool, PrismaClient, ThreadEvents } from "@rakazo/db";
+import { migrateBoardsExclusively } from "@rakazo/db";
 import type { Hono } from "hono";
 import type { AppEnv } from "../env.js";
 import type { createRouter } from "../router.js";
@@ -23,19 +25,24 @@ export function routineActions(router: AppRouter): RoutineActions {
   };
 }
 
-/** Ticket changes also go to the project hub when one is configured; otherwise nothing changes. */
-export function reportTicketsToHub(
-  notify: TicketChangeNotifier,
+/**
+ * Who follows the board where a project hub drives the Spaces: a bot starts on a record it is
+ * given, and the hub hears how its tickets move. Without the service API nothing follows it.
+ */
+export function hubRecordChanges(
   prisma: PrismaClient,
-  env: Pick<AppEnv, "projectHub" | "serviceHubs">,
-): TicketChangeNotifier {
+  jobs: JobPublisher,
+  env: Pick<AppEnv, "serviceApi" | "projectHub" | "serviceHubs">,
+): CollectionRecordNotifier | undefined {
+  if (!env.serviceApi) return undefined;
+  const wake = createBoardAssigneeWaker({ prisma, jobs });
   const hubs = (env.serviceHubs ?? []).flatMap((h) =>
     h.url && h.hubSecret
       ? [{ prefix: hubPrefix(h.id), hub: { url: h.url, secret: h.hubSecret } }]
       : [],
   );
-  if (!env.projectHub && !hubs.length) return notify;
-  return forwardTicketChanges(notify, {
+  if (!env.projectHub && !hubs.length) return wake;
+  return forwardTicketChanges(wake, {
     prisma,
     ...(env.projectHub ? { hub: env.projectHub } : {}),
     ...(hubs.length ? { hubs } : {}),
@@ -43,18 +50,23 @@ export function reportTicketsToHub(
 }
 
 /** Mounts the service API when `SERVICE_API_SECRET` is set; without it the routes do not exist. */
-export function mountService(
+export async function mountService(
   app: Hono,
   env: Pick<AppEnv, "serviceApi" | "authUrl" | "projectHub" | "serviceHubs">,
   routing: { context: RouterContext; router: AppRouter },
   deps: {
     prisma: PrismaClient;
-    ticketChanges: TicketChangeNotifier;
+    /** Absent when the caller supplied its own database client. */
+    pool?: Pool;
+    onRecordChange?: CollectionRecordNotifier;
+    events: ThreadEvents;
     memory: MemoryStore;
     topUps: boolean;
   },
-): void {
+): Promise<void> {
   if (!env.serviceApi) return;
+  // The hub asks for its tickets as soon as this answers, so boards of an earlier release come first.
+  if (deps.pool) await migrateBoardsExclusively(deps.pool, deps.prisma);
   const routerContext = routing.context;
   const hubs = (env.serviceHubs ?? []).map((h) => ({
     id: h.id,
@@ -69,7 +81,8 @@ export function mountService(
     secret: env.serviceApi.secret,
     authUrl: env.authUrl,
     createBot: routerContext.repos.createBot,
-    onTicketChange: deps.ticketChanges,
+    onRecordChange: deps.onRecordChange,
+    events: deps.events,
     memory: deps.memory,
     topUps: deps.topUps,
     routines: routineActions(routing.router),

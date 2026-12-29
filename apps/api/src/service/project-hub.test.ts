@@ -1,7 +1,7 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { projectToolsToken, signHubBody } from "./project-hub.js";
+import { boardComments, projectToolsToken, signHubBody } from "./project-hub.js";
 
 describe("project hub signature", () => {
   it("signs the time and the exact body, in the header format the hub checks", () => {
@@ -17,5 +17,45 @@ describe("project hub signature", () => {
     expect(projectToolsToken("0123456789abcdef0123456789abcdef", "proj_1")).toBe(
       "proj_1.56db6cbe4caed01739a8d15992d3bb62a1a4290c63f11e1bd2b222d017bee215",
     );
+  });
+});
+
+describe("comments of a board record", () => {
+  const read = (comments: string) =>
+    boardComments(
+      { id: "ticket-1", comments, updatedAt: "2027-01-05T00:00:00.000Z" },
+      new Set(["Operator"]),
+    );
+
+  it("splits the one text into its notes, each with who, when and whether a bot wrote it", () => {
+    const notes = read(
+      "[2027-01-02 03:04] Operator: First.\n\nStill the first.\n\n[2027-01-03 10:00] Ada: Second: yes",
+    );
+    expect(notes).toEqual([
+      expect.objectContaining({
+        author: "Operator",
+        by_bot: true,
+        body: "First.\n\nStill the first.",
+        at: "2027-01-02T03:04:00.000Z",
+      }),
+      expect.objectContaining({ author: "Ada", by_bot: false, body: "Second: yes" }),
+    ]);
+    expect(new Set(notes.map((note) => note.id)).size).toBe(2);
+  });
+
+  it("keeps a note's id when another is added, and words in no known form", () => {
+    const [first] = read("[2027-01-02 03:04] Ada: First.");
+    expect(read("[2027-01-02 03:04] Ada: First.\n\n[2027-01-02 03:05] Ada: More.")[0]).toEqual(
+      first,
+    );
+    expect(read("Looks good")).toEqual([
+      expect.objectContaining({
+        author: "",
+        by_bot: false,
+        body: "Looks good",
+        at: "2027-01-05T00:00:00.000Z",
+      }),
+    ]);
+    expect(read("")).toEqual([]);
   });
 });

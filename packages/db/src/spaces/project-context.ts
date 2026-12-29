@@ -27,7 +27,11 @@ function parseMetadata(text: string | null): unknown {
   }
 }
 
-function contextOf(organization: { id: string; metadata: string | null }) {
+/** The project an organization stands for, when its owner system has described one. */
+export function projectContextOf(
+  organization: { id: string; metadata: string | null } | null | undefined,
+): ProjectContext | undefined {
+  if (!organization) return undefined;
   const stored = parseMetadata(organization.metadata);
   if (stored === undefined) return undefined;
   return readJsonColumn(
@@ -36,18 +40,6 @@ function contextOf(organization: { id: string; metadata: string | null }) {
     { table: "organization", column: "metadata", id: organization.id },
     { fallback: {} },
   ).project;
-}
-
-/** The project a Space belongs to, when its owner system has described one. */
-export async function projectContextForSpace(
-  prisma: Pick<PrismaClient, "space">,
-  spaceId: string,
-): Promise<ProjectContext | undefined> {
-  const space = await prisma.space.findUnique({
-    where: { id: spaceId },
-    select: { organization: { select: { id: true, metadata: true } } },
-  });
-  return space?.organization ? contextOf(space.organization) : undefined;
 }
 
 /**
@@ -71,7 +63,7 @@ export async function setProjectContext(
         : {};
     const phase =
       input.phase === undefined
-        ? contextOf({ id: organizationId, metadata: row.metadata })?.phase
+        ? projectContextOf({ id: organizationId, metadata: row.metadata })?.phase
         : (input.phase ?? undefined);
     const project = ProjectContextSchema.parse({
       type: input.type,

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const unpaid = {
   billingAccount: { findFirst: async () => null },
-  modelCreditEntry: { findFirst: async () => null },
+  billingEntry: { findFirst: async () => null },
 } as unknown as PrismaClient;
 
 afterEach(() => {

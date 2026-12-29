@@ -3,6 +3,7 @@ import { MODEL_CREDIT_CAP_REACHED_ERROR, MODEL_CREDIT_DAILY_CAP_ERROR } from "@r
 import type { PrismaClient } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { dailyCreditCapMicros } from "./cost-markup.js";
 
 /** Attributed credit deltas include holds and survive deletion. Legacy baselines cannot
  * distinguish hosted spend from personal-key usage, so they cannot be assigned to a user. */
@@ -12,6 +13,17 @@ async function committedModelCredits(tx: Prisma.TransactionClient, userId: strin
     FROM billing_audit_events
     WHERE "userId"=${userId} AND "callId" IS NOT NULL AND source LIKE 'credit:%'`;
   return row!.micros;
+}
+
+/** What an operator-set cap leaves the user, in micros, or null when uncapped. Runs as system. */
+export async function modelCreditCapRoomMicros(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<bigint | null> {
+  const [user] = await tx.$queryRaw<{ modelCreditCapMicros: bigint | null }[]>`
+    SELECT "modelCreditCapMicros" FROM "user" WHERE id=${userId}`;
+  if (user?.modelCreditCapMicros == null) return null;
+  return user.modelCreditCapMicros - (await committedModelCredits(tx, userId));
 }
 
 /** Only capped reservations reach here. The user lock covers calls across billing organizations. */
@@ -113,6 +125,16 @@ export async function dailyCreditCapStatus(
     own: account?.dailyCapMicros != null,
     usedMicros: row!.micros,
   };
+}
+
+/** What the day's cap leaves an organization, in micros, or null when it has none. Runs as system. */
+export async function dailyCreditCapRoomMicros(
+  prisma: PrismaClient,
+  organizationId: string,
+  now: Date,
+): Promise<bigint | null> {
+  const day = await dailyCreditCapStatus(prisma, organizationId, dailyCreditCapMicros(), now);
+  return day.capMicros === null ? null : day.capMicros - day.usedMicros;
 }
 
 /**

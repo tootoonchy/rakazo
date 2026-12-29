@@ -1,6 +1,6 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import type { ByokTierTerms } from "@rakazo/contracts";
 import { MODEL_CREDIT_AMOUNTS } from "@rakazo/contracts";
+import type { OwnKeyPlan } from "@rakazo/contracts/brand";
 import { deadlineSignal } from "@rakazo/core";
 import { z } from "zod";
 import { encodeStripeForm, STRIPE_API_VERSION } from "./stripe-billing.js";
@@ -34,15 +34,15 @@ const YEARLY_MONTHS = 10;
  * `ownKey` is the own-key plan billing sells (its Standard tier), so the lookup keys are the
  * ones billing asks for: Standard's keys name no tier.
  */
-export function planCatalog(brandName: string, ownKey: ByokTierTerms): CatalogPlan[] {
-  const ownKeyPrices: CatalogPrice[] = [];
-  if (ownKey.monthlyPriceCents !== null)
-    ownKeyPrices.push({
+export function planCatalog(brandName: string, ownKey: OwnKeyPlan): CatalogPlan[] {
+  const ownKeyPrices: CatalogPrice[] = [
+    {
       interval: "month",
       amountCents: ownKey.monthlyPriceCents,
       lookupKey: `rakazo_byok_monthly_${ownKey.monthlyPriceCents}`,
-    });
-  if (ownKey.monthlyPriceCents !== null && ownKey.annualPriceCents !== null)
+    },
+  ];
+  if (ownKey.annualPriceCents !== null)
     ownKeyPrices.push({
       interval: "year",
       amountCents: ownKey.annualPriceCents,

@@ -71,19 +71,49 @@ Set on the Railway service. Values are never committed.
 
 ### Settings since upstream 0.41 and 0.42
 
-| Name                                                      | Set to                                                                                                                                                                                                                     |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                                    |
-| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                                         |
-| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                                 |
-| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                                              |
-| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant.                   |
+| Name                                                      | Set to                                                                                                                                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                   |
+| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                        |
+| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                |
+| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                             |
+| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant. |
 
 Passkeys now need a fingerprint, face or PIN check, both to add one and to sign in. Someone whose
 security key has no PIN sets one on the key or signs in another way.
 
 The remote MCP presets that need no integration provider are left available. The existing
 integration provider setup is not changed.
+
+### Settings since upstream 0.43 to 0.47
+
+| Name                    | Set to                                                                                                                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BILLING_CONFIGURATION` | **Required before this version is deployed**, because Stripe is configured: without it the API and the workers refuse to start. Complete JSON with every plan, in the format of `docs/self-host-billing.md`; what Agental reads from it is in `docs/agental-billing.md`. |
+| `BETTER_AUTH_SECRET`    | Not changed. The server now refuses to start outside development if it is still the `.env.example` value. Changing a real one signs everyone out.                                                                                                                        |
+
+Before the first deploy of this version, on staging and again on production:
+
+1. Back up the database. The migrations retire the boards and the old task table, and going back
+   to the earlier release after that needs the backup.
+2. Set `BILLING_CONFIGURATION`.
+3. Deploy, then check that the worker has copied the boards (below).
+
+**Boards are now Collections.** The worker copies every board into a "Board" collection when it
+starts, with the ids the project hub uses. The old board tables are dropped by a later migration,
+which here waits until every board has been copied, so a worker that could not start does not lose
+them. The service API and the ticket webhook keep their contract, with three differences: the
+`completed_at` of a ticket is the time of its last change, comments copied from a board have new
+ids, and a ticket's assignee is the bot with that name.
+
+**Approvals.** The per-tool approval overrides are gone. A bot has one mode (Ask, Auto or Never
+ask, or "When you're away") plus rules that block, ask or always allow. Opening a page, reading
+through a connector and changing a routine can now ask where they did not. Provisioned bots are in
+Ask mode, so a routine that runs unattended needs "Always allow" rules for what it uses, or Auto
+mode. Review the starter routines after the deploy.
+
+**Telegram Business.** An account linked to another member's private bot gets no replies until it
+is linked to a bot its owner owns.
 
 ## The service API
 

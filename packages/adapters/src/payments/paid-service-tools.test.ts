@@ -1,21 +1,21 @@
 import type { AdapterContext, PaidServiceProvider } from "@rakazo/adapter-kit";
 import {
+  customerPriceUsd,
   organizationForMember,
-  paidServiceMarkup,
-  recordModelCreditReceipt,
+  recordCreditReceipt,
   recordUsage,
-  reserveModelCredits,
+  reserveCredits,
 } from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findPaidServices, serviceCallFromTool } from "./paid-service-tools.js";
 import { FakePaidServiceProvider } from "./paid-services-factory.js";
 
 vi.mock("@rakazo/db", () => ({
-  // The deployment sets no markup of its own unless a test says so.
-  paidServiceMarkup: vi.fn((upstream: number) => upstream),
+  // The deployment's paid service multiple.
+  customerPriceUsd: vi.fn(),
   organizationForMember: vi.fn(),
-  reserveModelCredits: vi.fn(),
-  recordModelCreditReceipt: vi.fn(),
+  reserveCredits: vi.fn(),
+  recordCreditReceipt: vi.fn(),
   recordUsage: vi.fn(),
 }));
 
@@ -26,7 +26,8 @@ const prisma = {} as never;
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(organizationForMember).mockResolvedValue({ organizationId: "org-1" } as never);
-  vi.mocked(reserveModelCredits).mockResolvedValue("hold-1");
+  vi.mocked(reserveCredits).mockResolvedValue("hold-1");
+  vi.mocked(customerPriceUsd).mockImplementation((_kind, costUsd) => costUsd * 1.2);
 });
 
 describe("paid service search", () => {
@@ -79,7 +80,7 @@ describe("service_call", () => {
         context,
       ),
     ).toEqual({ error: "query is too large." });
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
 
   it("holds the ceiling, then settles to the provider's charge plus the markup", async () => {
@@ -96,7 +97,8 @@ describe("service_call", () => {
       context,
     );
     expect(result).toMatchObject({ service: "Find a work email", cost_usd: 0.006 });
-    const [, organizationId, maxUsd, attribution] = vi.mocked(reserveModelCredits).mock.calls[0]!;
+    const [, kind, organizationId, maxUsd, attribution] = vi.mocked(reserveCredits).mock.calls[0]!;
+    expect(kind).toBe("paid_service");
     expect(organizationId).toBe("org-1");
     expect(maxUsd).toBe(0.05);
     expect(attribution).toMatchObject({
@@ -109,7 +111,7 @@ describe("service_call", () => {
     const callId = attribution?.callId;
     expect(callId).toMatch(/^service:[0-9a-f]{64}$/);
     expect(provider.calls[0]?.idempotencyKey).toBe(callId?.slice("service:".length));
-    expect(recordModelCreditReceipt).toHaveBeenCalledWith(
+    expect(recordCreditReceipt).toHaveBeenCalledWith(
       prisma,
       "hold-1",
       expect.objectContaining({ costUsd: 0.006, costSource: "provider-reported" }),
@@ -130,7 +132,7 @@ describe("service_call", () => {
 
   // Modified by Agental: a deployment's own cost markup replaces the paid services' markup.
   it("shows and settles at the deployment's markup when it sets one", async () => {
-    vi.mocked(paidServiceMarkup).mockReturnValue(2);
+    vi.mocked(customerPriceUsd).mockImplementation((_kind, costUsd) => costUsd * 2);
     const provider = new FakePaidServiceProvider();
     expect(await findPaidServices(provider, "email", context, true)).toEqual([
       expect.objectContaining({ id: "people.email", price_usd: 0.01 }),
@@ -167,7 +169,7 @@ describe("service_call", () => {
       "key",
       context,
     );
-    expect(vi.mocked(reserveModelCredits).mock.calls[0]?.[2]).toBe(1.2);
+    expect(vi.mocked(reserveCredits).mock.calls[0]?.[3]).toBe(1.2);
     expect(call.mock.calls[0]).toEqual([
       expect.objectContaining({ id: "maps.places" }),
       { body: { q: "coffee" } },
@@ -201,7 +203,7 @@ describe("service_call", () => {
   });
 
   it("tells the agent to add credits when the hold is refused", async () => {
-    vi.mocked(reserveModelCredits).mockRejectedValue(
+    vi.mocked(reserveCredits).mockRejectedValue(
       new Error("Not enough model credits. Add credits in Billing or connect your own API key."),
     );
     const provider = new FakePaidServiceProvider();
@@ -232,7 +234,7 @@ describe("service_call", () => {
       context,
     );
     expect(result).toEqual({ error: "This service is unavailable right now. Try another one." });
-    expect(recordModelCreditReceipt).toHaveBeenCalledWith(
+    expect(recordCreditReceipt).toHaveBeenCalledWith(
       prisma,
       "hold-1",
       expect.objectContaining({ costUsd: 0, usageSource: "not-started" }),
@@ -252,7 +254,7 @@ describe("service_call", () => {
       context,
     );
     expect(result).toMatchObject({ error: expect.stringContaining("may still be charged") });
-    expect(recordModelCreditReceipt).not.toHaveBeenCalled();
+    expect(recordCreditReceipt).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
   });
 
@@ -267,8 +269,8 @@ describe("service_call", () => {
     );
     expect(result).toMatchObject({ cost_usd: 0.005 });
     expect(organizationForMember).not.toHaveBeenCalled();
-    expect(reserveModelCredits).not.toHaveBeenCalled();
-    expect(recordModelCreditReceipt).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
+    expect(recordCreditReceipt).not.toHaveBeenCalled();
     expect(recordUsage).toHaveBeenCalledWith(
       prisma,
       expect.objectContaining({ costUsd: 0.005 }),
@@ -297,6 +299,6 @@ describe("service_call", () => {
         context,
       ),
     ).toMatchObject({ error: expect.any(String) });
-    expect(reserveModelCredits).not.toHaveBeenCalled();
+    expect(reserveCredits).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,11 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import { createHmac } from "node:crypto";
-import type { TicketChange, TicketChangeNotifier } from "@rakazo/adapters";
+import { createHash, createHmac } from "node:crypto";
+import type { CollectionRecordNotice, CollectionRecordNotifier } from "@rakazo/adapters";
 import { retry } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import { hubTicketOfRecord } from "./hub-board.js";
 
 /** The system that owns the projects this server's Spaces were provisioned for. */
 type ProjectHub = { url: string; secret: string; fetch?: typeof fetch };
@@ -42,38 +43,54 @@ async function post(hub: ProjectHub, payload: unknown): Promise<void> {
   if (!response.ok) throw new Error(`project hub answered ${response.status}`);
 }
 
+type HubComment = { id: string; author: string; by_bot: boolean; body: string; at: string };
+
+/**
+ * The notes in a board record's comments, which are one text: "[YYYY-MM-DD HH:MM] Author: note",
+ * apart by blank lines. Words outside that form belong to the note before them, or stand alone as
+ * a note without an author. The id is made from the note, so the same note always has the same one.
+ */
+export function boardComments(
+  ticket: { id: string; comments: string; updatedAt: string },
+  botNames: ReadonlySet<string>,
+): HubComment[] {
+  return ticket.comments
+    .split(/\n\s*\n(?=\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] )/)
+    .map((note) => note.trim())
+    .filter(Boolean)
+    .map((note) => {
+      const [, day, time, author = "", body = note] =
+        /^\[(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\] ([^:\n]{1,120}): ([\s\S]*)$/.exec(note) ?? [];
+      const at = new Date(`${day}T${time}:00.000Z`);
+      return {
+        id: createHash("sha256").update(`${ticket.id}\n${note}`).digest("hex").slice(0, 24),
+        author,
+        by_bot: botNames.has(author),
+        body: body.slice(0, 4000),
+        at: Number.isNaN(at.getTime()) ? ticket.updatedAt : at.toISOString(),
+      };
+    });
+}
+
+const COMPLETED = new Set(["done", "closed"]);
+
 /** What the hub is told about a ticket it created: where it stands and the last few comments. */
-async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
-  const ticket = await prisma.ticket.findFirst({
-    where: { id: change.ticketId, spaceId: change.spaceId, externalId: { not: null } },
-    include: {
-      board: { select: { ticketPrefix: true } },
-      assigneeBot: { select: { name: true } },
-      comments: {
-        orderBy: { createdAt: "desc" },
-        take: RECENT_COMMENTS,
-        include: { authorBot: { select: { name: true } }, authorUser: { select: { name: true } } },
-      },
-    },
-  });
+async function ticketEvent(prisma: PrismaClient, { spaceId, change }: CollectionRecordNotice) {
+  const ticket = await hubTicketOfRecord(prisma, spaceId, change.record.id);
   if (!ticket) return null;
+  const bots = await prisma.bot.findMany({ where: { spaceId }, select: { name: true } });
   return {
     type: "ticket.updated" as const,
-    space_id: ticket.spaceId,
+    space_id: spaceId,
     external_id: ticket.externalId,
-    ref: `${ticket.board.ticketPrefix}-${ticket.number}`,
+    ref: ticket.ref,
     title: ticket.title,
     status: ticket.status,
-    assignee: ticket.assigneeBot?.name ?? null,
-    updated_at: ticket.updatedAt.toISOString(),
-    completed_at: ticket.completedAt?.toISOString() ?? null,
-    comments: ticket.comments.reverse().map((comment) => ({
-      id: comment.id,
-      author: comment.authorBot?.name ?? comment.authorUser?.name ?? "",
-      by_bot: Boolean(comment.authorBotId),
-      body: comment.body.slice(0, 4000),
-      at: comment.createdAt.toISOString(),
-    })),
+    assignee: ticket.assignee,
+    updated_at: ticket.updatedAt,
+    // A record keeps no time of completion, so a finished ticket reports its last change.
+    completed_at: COMPLETED.has(ticket.status) ? ticket.updatedAt : null,
+    comments: boardComments(ticket, new Set(bots.map((bot) => bot.name))).slice(-RECENT_COMMENTS),
   };
 }
 
@@ -101,17 +118,17 @@ async function hubForSpace(
  * hub can always read a ticket's current state from the service API instead.
  */
 export function forwardTicketChanges(
-  notify: TicketChangeNotifier,
+  notify: CollectionRecordNotifier,
   deps: { prisma: PrismaClient; hub?: ProjectHub; hubs?: { prefix: string; hub: ProjectHub }[] },
-): TicketChangeNotifier {
-  return async (change) => {
-    await notify(change);
+): CollectionRecordNotifier {
+  return async (notice) => {
+    await notify(notice);
     void bestEffort(
       "project hub ticket event",
       (async () => {
         const found = await runAsSystem("project hub ticket event", async () => {
-          const hub = await hubForSpace(deps, change.spaceId);
-          return hub ? { hub, event: await ticketEvent(deps.prisma, change) } : null;
+          const hub = await hubForSpace(deps, notice.spaceId);
+          return hub ? { hub, event: await ticketEvent(deps.prisma, notice) } : null;
         });
         if (found?.event) {
           const { hub, event } = found;

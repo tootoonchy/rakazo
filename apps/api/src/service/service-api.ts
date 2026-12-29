@@ -1,8 +1,8 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { randomBytes } from "node:crypto";
 import type { MemoryStore, SecretRecord } from "@rakazo/adapter-kit";
-import type { TicketChangeNotifier } from "@rakazo/adapters";
-import { createTicket, premiumModelOutputUsd } from "@rakazo/adapters";
+import type { CollectionRecordNotifier } from "@rakazo/adapters";
+import { premiumModelOutputUsd } from "@rakazo/adapters";
 import type { ServiceSignInScreen } from "@rakazo/auth";
 import {
   createServiceSignInToken,
@@ -12,14 +12,13 @@ import {
 import type { Actor, Bot, McpServerConfigInput as McpServerConfig } from "@rakazo/contracts";
 import { CreateRoutineInput, creditAlertLevel, McpServerConfigInput } from "@rakazo/contracts";
 import { hasValidBearerToken } from "@rakazo/core/node/secrets-guard";
-import type { Prisma, PrismaClient } from "@rakazo/db";
+import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   COMPUTER_USAGE_PROVIDER,
   createOrganizationWithDefaultSpace,
   creditsUsedSinceAdded,
   dailyCreditCapMicros,
   dailyCreditCapStatus,
-  ensureBoard,
   runAsSystem,
   setDailyCreditCap,
   setPremiumModels,
@@ -29,6 +28,8 @@ import { bestEffort } from "@rakazo/logging";
 import type { Context, Hono } from "hono";
 import * as z from "zod";
 import { routineRowData } from "../routines/routines.js";
+import type { HubTicket } from "./hub-board.js";
+import { createHubTicket, ensureHubBoard, findHubTicket } from "./hub-board.js";
 import { projectToolsToken } from "./project-hub.js";
 import { PROJECT_TOOLS_SLUG } from "./project-tools.js";
 import { spaceActivity, spaceRoutines } from "./service-dashboard.js";
@@ -72,8 +73,6 @@ import {
  */
 export const SERVICE_API_PATH = "/api/v1/service";
 const MAX_BODY_BYTES = 256 * 1024;
-/** Board prefix for provisioned Spaces, so ticket references read as the brand's own. */
-const TICKET_PREFIX = "AGT";
 
 export type ServiceApiDeps = {
   prisma: PrismaClient;
@@ -96,7 +95,8 @@ export type ServiceApiDeps = {
       spawnKey?: string;
     },
   ) => Promise<Bot>;
-  onTicketChange?: TicketChangeNotifier;
+  onRecordChange?: CollectionRecordNotifier;
+  events?: ThreadEvents;
   memory: MemoryStore;
   /**
    * Whether an owner can buy credits in the app: the two conditions a credit purchase checks
@@ -269,13 +269,7 @@ async function provision(deps: ServiceApiDeps, input: z.infer<typeof ProvisionIn
     update: {},
   });
 
-  const board = await ensureBoard(prisma, spaceId);
-  if (
-    board.ticketPrefix !== TICKET_PREFIX &&
-    !(await prisma.ticket.count({ where: { spaceId } }))
-  ) {
-    await prisma.board.update({ where: { id: board.id }, data: { ticketPrefix: TICKET_PREFIX } });
-  }
+  await ensureHubBoard(prisma, actor);
 
   const bots: Record<string, string> = {};
   for (const starter of STARTER_BOTS) {
@@ -394,47 +388,36 @@ async function seedRoutines(
 async function upsertTicket(deps: ServiceApiDeps, input: z.infer<typeof TicketInput>) {
   const { prisma } = deps;
   const actor = await spaceOwner(prisma, input.space_id);
-  const where = { spaceId: input.space_id, externalId: input.external_id };
-  const found = await prisma.ticket.findFirst({ where, include: { board: true } });
-  if (found) return { ...ticketView(found, found.board.ticketPrefix), created: false };
+  const found = await findHubTicket(prisma, input.space_id, input.external_id);
+  if (found) return { ...ticketView(found), created: false };
   const botId = (await starterBots(prisma, input.space_id))[input.assignee];
-  if (!botId) throw new ServiceError(409, "bot_not_provisioned");
-  const result = await createTicket(
-    { prisma, onTicketChange: deps.onTicketChange },
-    {
-      spaceId: input.space_id,
-      userId: actor.userId,
-      title: input.title,
-      description: input.description,
-      ownerBotId: botId,
-      externalId: input.external_id,
-    },
-  );
-  if ("error" in result) throw new ServiceError(400, "invalid_ticket");
-  const row = await prisma.ticket.findFirstOrThrow({ where, include: { board: true } });
-  return { ...ticketView(row, row.board.ticketPrefix), created: true };
+  const bot = botId
+    ? await prisma.bot.findUnique({ where: { id: botId }, select: { name: true } })
+    : null;
+  if (!bot) throw new ServiceError(409, "bot_not_provisioned");
+  const { ticket, created } = await createHubTicket(deps, actor, {
+    externalId: input.external_id,
+    title: input.title,
+    description: input.description,
+    assignee: bot.name,
+  });
+  return { ...ticketView(ticket), created };
 }
 
-function ticketView(
-  row: { id: string; number: number; status: string; title: string; updatedAt: Date },
-  prefix: string,
-) {
+function ticketView(ticket: HubTicket) {
   return {
-    ticket_id: row.id,
-    ref: `${prefix}-${row.number}`,
-    status: row.status,
-    title: row.title,
-    updated_at: row.updatedAt.toISOString(),
+    ticket_id: ticket.id,
+    ref: ticket.ref,
+    status: ticket.status,
+    title: ticket.title,
+    updated_at: ticket.updatedAt,
   };
 }
 
 async function readTicket(deps: ServiceApiDeps, spaceId: string, external: string) {
-  const row = await deps.prisma.ticket.findFirst({
-    where: { spaceId, externalId: external },
-    include: { board: true },
-  });
-  if (!row) throw new ServiceError(404, "ticket_not_found");
-  return ticketView(row, row.board.ticketPrefix);
+  const ticket = await findHubTicket(deps.prisma, spaceId, external);
+  if (!ticket) throw new ServiceError(404, "ticket_not_found");
+  return ticketView(ticket);
 }
 
 async function writeMemory(deps: ServiceApiDeps, input: z.infer<typeof MemoryInput>) {
@@ -498,7 +481,8 @@ async function usageReport(prisma: PrismaClient, month: string, hub: Hub) {
         WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = ${COMPUTER_USAGE_PROVIDER}
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "computerCharged",
       (SELECT -SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
-        WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = 'services'
+        WHERE e."organizationId" = o.id AND e.pending = false
+          AND (e.provider = 'services' OR e.kind IN ('speech', 'image', 'video'))
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "servicesCharged",
       (SELECT SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
         WHERE e."organizationId" = o.id AND e.source LIKE 'purchase:%'
