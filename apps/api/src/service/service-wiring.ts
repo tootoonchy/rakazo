@@ -1,6 +1,6 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 import { createRouterClient } from "@orpc/server";
-import type { MemoryStore } from "@rakazo/adapter-kit";
+import type { JobPublisher, MemoryStore } from "@rakazo/adapter-kit";
 import type { TicketChangeNotifier } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
@@ -23,19 +23,18 @@ export function routineActions(router: AppRouter): RoutineActions {
   };
 }
 
-/** Ticket changes also go to the project hub when one is configured; otherwise nothing changes. */
+/** Tells the project hub of ticket changes, when one is configured. */
 export function reportTicketsToHub(
-  notify: TicketChangeNotifier,
   prisma: PrismaClient,
   env: Pick<AppEnv, "projectHub" | "serviceHubs">,
-): TicketChangeNotifier {
+): TicketChangeNotifier | undefined {
   const hubs = (env.serviceHubs ?? []).flatMap((h) =>
     h.url && h.hubSecret
       ? [{ prefix: hubPrefix(h.id), hub: { url: h.url, secret: h.hubSecret } }]
       : [],
   );
-  if (!env.projectHub && !hubs.length) return notify;
-  return forwardTicketChanges(notify, {
+  if (!env.projectHub && !hubs.length) return undefined;
+  return forwardTicketChanges({
     prisma,
     ...(env.projectHub ? { hub: env.projectHub } : {}),
     ...(hubs.length ? { hubs } : {}),
@@ -49,7 +48,7 @@ export function mountService(
   routing: { context: RouterContext; router: AppRouter },
   deps: {
     prisma: PrismaClient;
-    ticketChanges: TicketChangeNotifier;
+    jobs: JobPublisher;
     memory: MemoryStore;
     topUps: boolean;
   },
@@ -69,7 +68,7 @@ export function mountService(
     secret: env.serviceApi.secret,
     authUrl: env.authUrl,
     createBot: routerContext.repos.createBot,
-    onTicketChange: deps.ticketChanges,
+    jobs: deps.jobs,
     memory: deps.memory,
     topUps: deps.topUps,
     routines: routineActions(routing.router),

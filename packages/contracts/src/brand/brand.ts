@@ -1,5 +1,4 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
-import type { ByokTierTerms } from "../billing/billing.js";
 
 /**
  * The white-label in one place. Everything a person sees that names the product, links to its
@@ -29,10 +28,10 @@ export type Brand = {
   /** Where the code this product is built from lives, for the open-source credits. */
   source: { name: string; url: string; license: string };
   /**
-   * The one own-key plan this brand sells, in place of upstream's tiers; null sells upstream's.
-   * It takes Standard's place, the plan every organization starts on.
+   * Sells one own-key plan (the billing configuration's `standard` tier) beside monthly credits,
+   * in place of upstream's four plans. Subscribers of another tier keep it.
    */
-  ownKeyPlan: ByokTierTerms | null;
+  ownKeyAndCredits: boolean;
   /** The most credits an organization that has not paid yet may buy at once; null is no limit. */
   firstPurchaseMaxCents: number | null;
 };
@@ -65,7 +64,7 @@ const UPSTREAM: Brand = {
   iconPath: "",
   upstreamPromos: true,
   source: { name: UPSTREAM_NAME, url: "https://github.com/elie222/rakazo", license: "Apache-2.0" },
-  ownKeyPlan: null,
+  ownKeyAndCredits: false,
   firstPurchaseMaxCents: 10_000,
 };
 
@@ -91,14 +90,7 @@ const AGENTAL: Brand = {
   iconPath: "/brand/agental",
   upstreamPromos: false,
   source: UPSTREAM.source,
-  // $99 a month or ten months a year, with the computer time and size of upstream's $99 tier.
-  ownKeyPlan: {
-    name: "Own Key",
-    monthlyPriceCents: 9900,
-    annualPriceCents: 99000,
-    computerAllowanceCents: 4000,
-    computerSize: "xlarge",
-  },
+  ownKeyAndCredits: true,
   // The Operator plan is $200 a month, so a first purchase has to reach it.
   firstPurchaseMaxCents: null,
 };

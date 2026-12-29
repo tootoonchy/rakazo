@@ -40,7 +40,7 @@ export function McpOAuthClientSetup({
 }) {
   const { t } = useLingui();
   const styles = useThemedStyles(createStyles);
-  const { saveClient, storedClientId } = useOAuthClientSignIn(server, card);
+  const { saveClient, cancelSignIn, storedClientId } = useOAuthClientSignIn(server, card);
   const [clientId, setClientId] = useState(server.oauthClientId ?? "");
   const [clientSecret, setClientSecret] = useState("");
   const [copied, copy] = useCopyConfirmation();
@@ -106,7 +106,40 @@ export function McpOAuthClientSetup({
         </Pressable>
       ) : null}
 
-      {hint?.helpUrl ? (
+      {hint?.personalHelpUrl ? (
+        <>
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => void openExternalUrl(hint.personalHelpUrl!)}
+            style={styles.helpLink}
+          >
+            <Text style={styles.linkText}>
+              {t`Create ${ph({ name: hint.name })} OAuth client (personal)`}
+            </Text>
+            <NativeSymbol
+              android="open-outline"
+              color={mobileTokens().link}
+              ios="arrow.up.right"
+              size={12}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => void openExternalUrl(hint.helpUrl)}
+            style={styles.helpLink}
+          >
+            <Text style={styles.linkText}>{t`Multi-account client`}</Text>
+            <NativeSymbol
+              android="open-outline"
+              color={mobileTokens().link}
+              ios="arrow.up.right"
+              size={12}
+            />
+          </Pressable>
+        </>
+      ) : hint?.helpUrl ? (
         <Pressable
           accessibilityRole="link"
           hitSlop={8}
@@ -186,12 +219,14 @@ export function McpOAuthClientSetup({
           onPress={() => saveAndSignIn.run({ clientId: trimmedId, clientSecret })}
           prominence="primary"
         />
-        {onCancel ? (
+        {onCancel || saveAndSignIn.pending ? (
           <NativeActionButton
-            disabled={saveAndSignIn.pending}
             fill={false}
-            label={card && server.accountOfId ? t`Close` : t`Cancel`}
-            onPress={onCancel}
+            label={!saveAndSignIn.pending && card && server.accountOfId ? t`Close` : t`Cancel`}
+            onPress={() => {
+              if (saveAndSignIn.pending) cancelSignIn();
+              else onCancel?.();
+            }}
             prominence="secondary"
           />
         ) : null}

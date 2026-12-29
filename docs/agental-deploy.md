@@ -40,7 +40,6 @@ Set on the Railway service. Values are never committed.
 | `BETTER_AUTH_URL`, `WEB_ORIGIN`, `API_URL`      | The public address                                                                                                                                  |
 | `OWNER_EMAIL`, `OWNER_PASSWORD`                 | The operator's own account, created on first start                                                                                                  |
 | `SIGNUPS_ENABLED`                               | Closed unless set to `true`. Leave closed in production: clients arrive only through provisioning. Open it on staging to sign up test accounts.     |
-| `TICKET_BOARD_ENABLED`                          | `true`, so every Space has its board                                                                                                                |
 | `SERVICE_API_SECRET`                            | The service API (provisioning, sign-in links, tickets, notes)                                                                                       |
 | `PROJECT_HUB_URL`, `PROJECT_HUB_SECRET`         | Where ticket changes are reported, and the signing secret                                                                                           |
 | `PROJECT_HUB_TOOLS_URL`                         | Optional. The hub's tools for bots (see below). Needs the two above.                                                                                |
@@ -71,19 +70,35 @@ Set on the Railway service. Values are never committed.
 
 ### Settings since upstream 0.41 and 0.42
 
-| Name                                                      | Set to                                                                                                                                                                                                                     |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                                    |
-| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                                         |
-| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                                 |
-| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                                              |
-| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant.                   |
+| Name                                                      | Set to                                                                                                                                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASSKEY_ANDROID_PACKAGE`                                 | Left unset: it defaults to the brand's own Android app.                                                                                                                                                   |
+| `RELEASE_CHECK_ENABLED`                                   | `false` is suggested: the admin page otherwise asks GitHub how far this build is behind upstream's newest release.                                                                                        |
+| `BROWSER_SYNC_ENABLED`                                    | Left unset: Chrome session sync stays off.                                                                                                                                                                |
+| `APP_STORE_BILLING_CONFIG`                                | Left unset until an iPhone app is sold through the App Store.                                                                                                                                             |
+| `AUTH_PASSWORD_ENABLED` and the sign-in provider settings | Before turning password sign-in off, every server admin signs in and links the provider in account settings. A matching email address no longer links a provider to an account with a server admin grant. |
 
 Passkeys now need a fingerprint, face or PIN check, both to add one and to sign in. Someone whose
 security key has no PIN sets one on the key or signs in another way.
 
 The remote MCP presets that need no integration provider are left available. The existing
 integration provider setup is not changed.
+
+### Settings since upstream 0.43 to 0.47
+
+| Name                                  | Set to                                                                                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BILLING_CONFIGURATION`               | Required once Stripe is configured: the service does not start without it. What to put in it is in `docs/agental-billing.md`.                                                     |
+| `BETTER_AUTH_SECRET`                  | Must not be the sample value from `.env.example`: a production service with it does not start. A real secret already in use stays as it is, since changing it signs everyone out. |
+| `TICKET_BOARD_ENABLED`                | Remove it: it no longer does anything.                                                                                                                                            |
+| `UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` | Left unset: an approval nobody answers in a routine expires after 30 minutes and the bot says so.                                                                                 |
+
+The ticket board is now a collection named Board. The worker copies every board into one when it
+first starts on this release, and the next deploy after that removes the old tables, once every
+ticket has its copy. The database migrates before the settings are checked, so set
+`BILLING_CONFIGURATION` and take a backup before the first deploy. Before that second deploy, check that the copied boards look right: the old tables are the way back. Tickets the
+hub created keep their `external_id`, but their `ticket_id` changes, so a hub finds them by
+`external_id`.
 
 ## The service API
 

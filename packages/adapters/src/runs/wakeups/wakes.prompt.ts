@@ -1,5 +1,10 @@
-export function ticketWakePrompt(ticket: string): string {
-  return `Work on ticket ${ticket}. Read it with ticket_get. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed.`;
+/** Modified by Agental: tickets are records of the board's collection. */
+export function ticketWakePrompt(ticket: {
+  ref: string;
+  collectionId: string;
+  recordId: string;
+}): string {
+  return `Work on ticket ${JSON.stringify(ticket.ref)}, record ${ticket.recordId} of collection ${ticket.collectionId}. Read it with collections. With save_collection, keep its status current and add progress to the end of its comments, keeping what is there. Use ask or approval cards when user input is needed.`;
 }
 
 export function purchaseWakePrompt(purchaseId: string, status: string): string {

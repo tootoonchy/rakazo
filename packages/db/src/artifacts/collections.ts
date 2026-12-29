@@ -26,7 +26,9 @@ import { readJsonColumn } from "../database/json-column.js";
 import { isUniqueViolation } from "../database/prisma-errors.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import { removeArchivedCollectionPins } from "../pages/sidebar-pins.js";
 import type { ThreadEvents } from "../threads/events.js";
+import { isServerKey, SERVER_KEY_PREFIXES } from "./hub-ticket-key.js";
 
 const CollectionFieldsArraySchema = z.array(CollectionFieldSchema);
 const CollectionViewsArraySchema = z.array(CollectionViewSchema);
@@ -413,11 +415,7 @@ export async function archiveCollection(
         },
       },
     });
-    if (archived) {
-      await tx.sidebarPin.deleteMany({
-        where: { spaceId: actor.spaceId, collectionId },
-      });
-    }
+    if (archived) await removeArchivedCollectionPins(tx, actor.spaceId, collectionId);
     return updated;
   });
   await events?.publishSpaceChange?.(actor.spaceId, "collections");
@@ -581,6 +579,17 @@ export async function listCollectionRecords(
   return matched;
 }
 
+export type CollectionRecordChange = {
+  action: "created" | "updated";
+  collectionId: string;
+  collectionName: string;
+  collectionKind: string | null;
+  memberUserId: string | null;
+  record: CollectionRecord;
+  previousValues: Record<string, unknown> | null;
+  fields: readonly CollectionField[];
+};
+
 export async function saveCollectionRecord(
   prisma: PrismaClient,
   actor: CollectionActor,
@@ -588,6 +597,7 @@ export async function saveCollectionRecord(
   events?: ThreadEvents,
   /** The id a new record gets, so a repeated create finds the first one. */
   newRecordId?: string,
+  onChange?: (change: CollectionRecordChange) => Promise<void> | void,
 ): Promise<CollectionRecord> {
   const collection = await requireVisibleCollection(prisma, actor, input.collectionId, {
     forWrite: true,
@@ -603,9 +613,10 @@ export async function saveCollectionRecord(
     }
     return { kind: k.kind, value };
   });
+  // Modified by Agental: a ticket's ties to the hub and to its old board are the server's to keep.
   const dedupedKeys = Array.from(
     new Map(normalizedKeys.map((k) => [`${k.kind}\0${k.value}`, k])).values(),
-  );
+  ).filter((k) => !isServerKey(k));
 
   const saved = await prisma.$transaction(async (tx) => {
     let targetRecordId = input.recordId ?? null;
@@ -641,6 +652,8 @@ export async function saveCollectionRecord(
       updatedAt: Date;
     };
 
+    let previousValues: Record<string, unknown> | null = null;
+
     if (targetRecordId) {
       await tx.$queryRaw`
         SELECT "id" FROM "collection_records"
@@ -655,6 +668,7 @@ export async function saveCollectionRecord(
         },
       });
       if (!existing) throw new ClientError("NOT_FOUND", "Record not found");
+      previousValues = readRecordValues(existing.id, existing.values);
       const nextStartsAt =
         input.startsAt !== undefined
           ? input.startsAt
@@ -671,7 +685,7 @@ export async function saveCollectionRecord(
         throw new ClientError("BAD_REQUEST", "End date must not precede start date");
       }
       const mergedValues = {
-        ...readRecordValues(existing.id, existing.values),
+        ...previousValues,
         ...parsed.values,
       };
       recordRow = await tx.collectionRecord.update({
@@ -710,7 +724,14 @@ export async function saveCollectionRecord(
       let keysToInsert = dedupedKeys;
       if (input.recordId) {
         await tx.collectionRecordKey.deleteMany({
-          where: { spaceId: actor.spaceId, recordId: recordRow.id },
+          where: {
+            spaceId: actor.spaceId,
+            recordId: recordRow.id,
+            NOT: {
+              kind: "source",
+              OR: SERVER_KEY_PREFIXES.map((prefix) => ({ value: { startsWith: prefix } })),
+            },
+          },
         });
       } else if (matchedByKey && dedupedKeys.length > 0) {
         const existingKeys = await tx.collectionRecordKey.findMany({
@@ -796,11 +817,24 @@ export async function saveCollectionRecord(
       orderBy: [{ kind: "asc" }, { value: "asc" }],
     });
 
-    return toCollectionRecordDto({ ...recordRow, keys });
+    return {
+      record: toCollectionRecordDto({ ...recordRow, keys }),
+      previousValues,
+    };
   });
 
   await events?.publishSpaceChange?.(actor.spaceId, "collections");
-  return saved;
+  await onChange?.({
+    action: saved.previousValues ? "updated" : "created",
+    collectionId: collection.id,
+    collectionName: collection.name,
+    collectionKind: collection.kind,
+    memberUserId: collection.memberUserId,
+    record: saved.record,
+    previousValues: saved.previousValues,
+    fields,
+  });
+  return saved.record;
 }
 
 export async function archiveCollectionRecord(

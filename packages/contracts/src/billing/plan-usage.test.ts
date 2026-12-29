@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillingStatus } from "./billing.js";
-import { creditAlertLevel, modelCreditsUsd } from "./billing.js";
+import { creditAlertLevel, creditsExhausted, modelCreditsUsd } from "./billing.js";
 import { PlanLimitsSchema, planUsagePercent, planWindowRemainingPercent } from "./usage.js";
 
 describe("modelCreditsUsd", () => {
@@ -30,6 +30,55 @@ describe("creditAlertLevel", () => {
   it("stays quiet without credits or before any were used", () => {
     expect(creditAlertLevel(null, 30)).toBeNull();
     expect(creditAlertLevel(0, 0)).toBeNull();
+  });
+});
+
+describe("creditsExhausted", () => {
+  const status = (overrides: Partial<BillingStatus>) => overrides as BillingStatus;
+
+  it("reports plan exhaustion only when monthly usage is 100% and no extra credits remain", () => {
+    expect(
+      creditsExhausted(
+        status({
+          planUsage: {
+            usedPercent: 100,
+            resetsAt: "2027-01-01T00:00:00Z",
+            extraCredits: 0,
+            extraUsd: 0,
+          },
+        }),
+      ),
+    ).toBe("plan");
+    expect(
+      creditsExhausted(
+        status({
+          planUsage: {
+            usedPercent: 100,
+            resetsAt: "2027-01-01T00:00:00Z",
+            extraCredits: 500,
+            extraUsd: 5,
+          },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      creditsExhausted(
+        status({
+          planUsage: {
+            usedPercent: 85,
+            resetsAt: "2027-01-01T00:00:00Z",
+            extraCredits: 0,
+            extraUsd: 0,
+          },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("reports credit exhaustion for zero-balance credit plans, not BYOK accounts", () => {
+    expect(creditsExhausted(status({ funding: "credits", balanceUsd: 0 }))).toBe("credits");
+    expect(creditsExhausted(status({ funding: "credits", balanceUsd: 2.5 }))).toBeNull();
+    expect(creditsExhausted(status({ funding: "byok", balanceUsd: 0 }))).toBeNull();
   });
 });
 

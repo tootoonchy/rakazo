@@ -1,6 +1,5 @@
 // Modified by Agental: new file in the Agental white-label of Rakazo (Apache-2.0, see NOTICE).
 
-import { BRANDS } from "@rakazo/contracts/brand";
 import { describe, expect, it } from "vitest";
 import type { CatalogPlan } from "./stripe-plan-catalog.js";
 import { catalogMatchesBilling, planCatalog, syncPlanCatalog } from "./stripe-plan-catalog.js";
@@ -94,7 +93,11 @@ function account() {
   return { products, prices, writes, send };
 }
 
-const catalog = planCatalog("Example", BRANDS.agental.ownKeyPlan!);
+const catalog = planCatalog("Example", {
+  monthlyPriceCents: 9_900,
+  annualPriceCents: 99_000,
+  computerAllowanceCents: 4_000,
+});
 const sync = (stand: ReturnType<typeof account>, plans: CatalogPlan[] = catalog, apply = true) =>
   syncPlanCatalog({ secretKey, catalog: plans, apply, fetch: stand.send });
 

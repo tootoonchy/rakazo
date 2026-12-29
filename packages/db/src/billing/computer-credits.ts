@@ -14,11 +14,7 @@ import {
   dailyCreditCapMicros,
 } from "./cost-markup.js";
 import { dailyCreditCapStatus } from "./model-credit-cap.js";
-import {
-  reserveModelCredits,
-  settleModelCreditsTx,
-  unexpiredCreditAccount,
-} from "./model-credits.js";
+import { reserveCredits, settleCreditsTx, unexpiredCreditAccount } from "./model-credits.js";
 
 /**
  * Computer time taken from credits. A run that starts for an organization on credits carries its
@@ -86,7 +82,7 @@ async function holdStretch(
   now: Date,
 ): Promise<string | null> {
   try {
-    return await reserveModelCredits(prisma, organizationId, costUsd, attribution, now);
+    return await reserveCredits(prisma, "computer", organizationId, costUsd, attribution, now);
   } catch (error) {
     if (!isRefusal(error)) throw error;
   }
@@ -96,7 +92,7 @@ async function holdStretch(
   const coveredUsd = Math.min(costUsd, coveredCostUsd(room - 1n, attribution.provider));
   if (coveredUsd <= 0) return null;
   try {
-    return await reserveModelCredits(prisma, organizationId, coveredUsd, attribution, now);
+    return await reserveCredits(prisma, "computer", organizationId, coveredUsd, attribution, now);
   } catch (error) {
     if (!isRefusal(error)) throw error;
     return null;
@@ -158,7 +154,7 @@ export async function chargeComputerRun(
     if (reservationId) {
       // The stretch settles below, or at the next charge of the same stretch: it is not a model
       // call the credit reconciler could look up.
-      await prisma.modelCreditEntry.updateMany({
+      await prisma.billingEntry.updateMany({
         where: { id: reservationId, pending: true },
         data: { nextReconcileAt: null },
       });
@@ -196,8 +192,8 @@ export async function chargeComputerRun(
         await tx.computerRun.update({ where: { id: run.id }, data: { creditedThroughAt: to } });
         return "unpaid";
       }
-      await settleModelCreditsTx(tx, reservationId, costUsd, false, now);
-      await tx.modelCreditEntry.update({
+      await settleCreditsTx(tx, reservationId, costUsd, false, now);
+      await tx.billingEntry.update({
         where: { id: reservationId },
         data: {
           usage: {

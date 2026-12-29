@@ -85,8 +85,6 @@ export interface ExecutorDeps {
   dataDir?: string;
   notifications?: NotificationProvider;
   jobs: JobPublisher;
-  /** Publishes board-change signals and wakes ticket owners; absent disables both. */
-  onTicketChange?: TicketChangeNotifier;
   /** Labs features this deployment turns on for every account. */
   deploymentLabs?: readonly LabFeature[];
   phoneCallsEnabled?: boolean;
@@ -95,6 +93,29 @@ export interface ExecutorDeps {
   phoneCalls?: PhoneCallService;
   /** The domain bot email addresses are on; absent when this server receives no email. */
   inboundEmailDomain?: string;
+  /** External app push triggers (direct Gmail, Composio, Pipedream, etc.) for schedule tools. */
+  appTriggers?: {
+    getProvider(id: string): unknown;
+    reconcileForOwner(spaceId: string, userId: string): Promise<void>;
+    listAccounts?(actor: {
+      spaceId: string;
+      userId: string;
+    }): Promise<Array<{ id: string; provider: string; app: string; label: string }>>;
+    discoverTriggers?(
+      actor: { spaceId: string; userId: string },
+      input: { provider?: string; app?: string; event?: string },
+    ): Promise<
+      Array<{
+        provider: string;
+        app: string;
+        event: string;
+        label: string;
+        description?: string;
+        fields?: readonly string[];
+        configSchema?: Record<string, unknown>;
+      }>
+    >;
+  };
   /** Sends a bot's email from its own address; absent when this server sends no email. */
   email?: TransactionalEmailProvider;
   phoneCallCooldownMinutes?: number;
@@ -133,6 +154,8 @@ export interface ExecutorDeps {
   cloudAgent?: CloudAgentConnection | null;
   /** Environments users connected themselves; a run uses its user's before the deployment's. */
   userCloudAgents?: UserCloudAgents;
+  /** Modified by Agental: tells the project hub when a ticket it created changes. */
+  onTicketChange?: TicketChangeNotifier;
   /** The deployment's payment wallet. Null/omit means purchase tools stay uninjected. */
   paymentWallet?: PaymentWalletProvider | null;
   /** Optional Auto Review verifier. When omitted, the factory selects from env (llm | jev | scripted). */
