@@ -17,5 +17,17 @@ it("sells the $200 Operator plan to an Agental organization that has not paid be
   vi.resetModules();
   const { assertCreditAmountOffered, creditAmountsFor } = await import("./credit-amounts.js");
   await expect(creditAmountsFor(unpaid, "org")).resolves.toContain(20_000);
-  await expect(assertCreditAmountOffered(unpaid, "org", 20_000)).resolves.toBeUndefined();
+  await expect(
+    assertCreditAmountOffered(unpaid, "org", { amountCents: 20_000, monthly: true }),
+  ).resolves.toBeUndefined();
+});
+
+it("refuses a monthly plan the platform fee uses up, and still sells the same top-up", async () => {
+  vi.stubEnv("MONTHLY_PLATFORM_FEE_CENTS", "5000");
+  const { assertCreditAmountOffered } = await import("./credit-amounts.js");
+  const buy = (amountCents: number, monthly: boolean) =>
+    assertCreditAmountOffered(unpaid, "org", { amountCents, monthly });
+  await expect(buy(5000, true)).rejects.toMatchObject({ code: "CREDIT_AMOUNT_NOT_OFFERED" });
+  await expect(buy(10_000, true)).resolves.toBeUndefined();
+  await expect(buy(5000, false)).resolves.toBeUndefined();
 });

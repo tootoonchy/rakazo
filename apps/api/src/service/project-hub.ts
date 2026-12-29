@@ -77,22 +77,23 @@ async function ticketEvent(prisma: PrismaClient, change: TicketChange) {
   };
 }
 
+/** A hub that takes ticket changes, and the slug prefix of the Spaces it provisioned. */
+type TicketHub = { prefix: string; hub: ProjectHub };
+
 /**
- * The hub that provisioned a Space: another hub's Spaces carry its slug prefix; the rest belong to
- * the default hub. A Space of a hub with no ticket address gets nothing sent.
+ * The hub that provisioned a Space, by its slug prefix. A Space of a hub with no ticket address,
+ * or of no hub, gets nothing sent: its tickets never go to another hub.
  */
-async function hubForSpace(
-  deps: { prisma: PrismaClient; hub?: ProjectHub; hubs?: { prefix: string; hub: ProjectHub }[] },
+export async function hubForSpace(
+  deps: { prisma: PrismaClient; hubs: TicketHub[] },
   spaceId: string,
 ): Promise<ProjectHub | null> {
-  if (!deps.hubs?.length) return deps.hub ?? null;
   const space = await deps.prisma.space.findUnique({
     where: { id: spaceId },
     select: { organization: { select: { slug: true } } },
   });
   const slug = space?.organization.slug ?? "";
-  if (slug.startsWith("hub-")) return deps.hubs.find((h) => slug.startsWith(h.prefix))?.hub ?? null;
-  return deps.hub ?? null;
+  return deps.hubs.find((h) => slug.startsWith(h.prefix))?.hub ?? null;
 }
 
 /**
@@ -102,8 +103,7 @@ async function hubForSpace(
  */
 export function forwardTicketChanges(deps: {
   prisma: PrismaClient;
-  hub?: ProjectHub;
-  hubs?: { prefix: string; hub: ProjectHub }[];
+  hubs: TicketHub[];
 }): TicketChangeNotifier {
   return async (change) => {
     void bestEffort(

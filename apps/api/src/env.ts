@@ -645,6 +645,13 @@ function serviceHubsFromEnv(
     const where = `SERVICE_HUBS[${i}]`;
     if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(id) || ids.has(id))
       throw new Error(`${where}.id must be a unique short slug`);
+    // One hub's Space slugs would otherwise start with the other's prefix, and it could open them.
+    const prefix = `${id}-project-`;
+    for (const other of ids) {
+      const taken = `${other}-project-`;
+      if (prefix.startsWith(taken) || taken.startsWith(prefix))
+        throw new Error(`${where}.id must not extend another hub's id with "-project"`);
+    }
     if (secret.length < 32 || /\s/.test(secret) || seen.has(secret)) {
       throw new Error(
         `${where}.secret must be at least 32 characters, with no spaces, used by no other hub`,

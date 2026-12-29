@@ -25,10 +25,12 @@ import {
   setDailyCreditCap,
   setPremiumModels,
   setProjectContext,
+  unexpiredCreditBalance,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { Context, Hono } from "hono";
 import * as z from "zod";
+import { requestBodyLimit } from "../http/request-body-limit.js";
 import { routineRowData } from "../routines/routines.js";
 import { projectToolsToken } from "./project-hub.js";
 import { PROJECT_TOOLS_SLUG } from "./project-tools.js";
@@ -185,18 +187,13 @@ type Hub = { prefix: string; projectTools?: { url: string; secret: string } };
 export const hubPrefix = (hubId?: string) => (hubId ? `hub-${hubId}-project-` : "project-");
 const projectSlug = (hub: Hub, id: string) => `${hub.prefix}${id.toLowerCase()}`;
 
-/**
- * Refuses a Space that another hub provisioned, as if it did not exist. Another hub reaches only
- * its own "hub-<hub>-project-" Spaces; the default hub keeps the reach it always had, minus those.
- */
+/** Refuses a Space this hub did not provision, as if it did not exist. */
 async function assertHubSpace(prisma: PrismaClient, hub: Hub, spaceId: string) {
   const org = await prisma.organization.findUnique({
     where: { id: spaceId },
     select: { slug: true },
   });
-  const slug = org?.slug ?? "";
-  const owned = hub.prefix === hubPrefix() ? !slug.startsWith("hub-") : slug.startsWith(hub.prefix);
-  if (!org || !owned) throw new ServiceError(404, "space_not_found");
+  if (!org?.slug?.startsWith(hub.prefix)) throw new ServiceError(404, "space_not_found");
 }
 const newId = () => randomBytes(16).toString("hex");
 
@@ -517,10 +514,12 @@ async function creditsLeft(prisma: PrismaClient, spaceId: string, topUps: boolea
   if (!space) throw new ServiceError(404, "space_not_found");
   const account = await prisma.modelCreditAccount.findUnique({
     where: { organizationId: space.organizationId },
-    select: { balanceMicros: true, premiumModels: true },
+    select: { premiumModels: true },
   });
+  // Credits that lapsed but are not cleared yet cannot pay for work, so they are not reported.
+  const { balanceMicros } = await unexpiredCreditBalance(prisma, space.organizationId);
   const daily = await dailyCreditCapStatus(prisma, space.organizationId, dailyCreditCapMicros());
-  const balanceUsd = usd(account?.balanceMicros ?? 0n);
+  const balanceUsd = usd(balanceMicros);
   const usedUsd = usd((await creditsUsedSinceAdded(prisma, space.organizationId)).usedMicros);
   return {
     space_id: spaceId,
@@ -594,6 +593,8 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
       hub: { prefix: hubPrefix(h.id), ...(h.projectTools ? { projectTools: h.projectTools } : {}) },
     })),
   ];
+  /** Refuses an oversized body before it is read into memory. */
+  const bodyLimit = requestBodyLimit(MAX_BODY_BYTES, "too_large");
   /**
    * Checks the bearer secret (which picks the hub), reads a bounded JSON body, refuses a Space of
    * another hub, and runs the work outside any tenant.
@@ -607,8 +608,9 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
       if (!hub) {
         return c.json({ error: "unauthorized" }, 401);
       }
+      const tooLarge = await bodyLimit(c, async () => {});
+      if (tooLarge) return tooLarge;
       const text = c.req.method === "GET" ? JSON.stringify(c.req.query()) : await c.req.text();
-      if (text.length > MAX_BODY_BYTES) return c.json({ error: "too_large" }, 413);
       let body: unknown;
       try {
         body = JSON.parse(text);

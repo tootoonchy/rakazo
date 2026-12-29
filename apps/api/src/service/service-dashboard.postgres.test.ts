@@ -45,7 +45,7 @@ dbTests("service API: routines and bot activity for the dashboard (PostgreSQL)",
       data: { id, name: "Owner", email: `${id}@example.test`, emailVerified: true },
     });
     await system.organization.create({
-      data: { id, name: "Kettle", slug: id, createdAt: new Date() },
+      data: { id, name: "Kettle", slug: `project-${id}`, createdAt: new Date() },
     });
     await system.space.create({ data: { id, organizationId: id, name: "Kettle" } });
     await system.member.create({

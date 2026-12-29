@@ -103,15 +103,13 @@ export function serviceSignIn(options: { secret: string; appUrl: string }): Bett
             ? readServiceSignInToken(options.secret, token)
             : null;
         if (!claim) throw ctx.redirect(`${options.appUrl}/sign-in`);
-        const usedKey = `service-sign-in:${claim.jti}`;
-        if (await ctx.context.internalAdapter.findVerificationValue(usedKey)) {
-          throw ctx.redirect(`${options.appUrl}/sign-in`);
-        }
-        await ctx.context.internalAdapter.createVerificationValue({
-          identifier: usedKey,
+        // One insert on a fixed key, so of two uses at the same moment only one gets a session.
+        const first = await ctx.context.internalAdapter.reserveVerificationValue({
+          identifier: `service-sign-in:${claim.jti}`,
           value: claim.sub,
           expiresAt: new Date((claim.exp + SERVICE_SIGN_IN_TTL_SECONDS) * 1000),
         });
+        if (!first) throw ctx.redirect(`${options.appUrl}/sign-in`);
         const user = await ctx.context.internalAdapter.findUserById(claim.sub);
         if (!user) throw new APIError("UNAUTHORIZED");
         const session = await ctx.context.internalAdapter.createSession(user.id);

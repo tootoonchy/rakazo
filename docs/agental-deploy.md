@@ -193,5 +193,10 @@ a hub in `SERVICE_HUBS`:
   `toolsUrl` (bot tools) are optional, as for the default hub.
 - The bearer key picks the hub. A hub's Spaces are organizations with slug `hub-<id>-project-<project id>`, and a call
   that names another hub's Space answers `404 space_not_found`. The default hub keeps `project-<project id>`.
-- `GET /usage` lists only the calling hub's projects; ticket changes go to the hub that provisioned the Space.
+- No hub reaches a Space it did not provision, such as one a person made in the app.
+- An id may not extend another hub's id with `-project`; the server refuses to start on one that does.
+- A sign-in link signs in the person with everything they can open, so add only hubs trusted with the accounts of
+  the people they name.
+- `GET /usage` lists only the calling hub's projects; ticket changes go only to the hub that provisioned the Space.
+  A change is sent a few times within seconds; after a longer outage the hub reads the ticket with `GET /tickets`.
 - Code: `apps/api/src/service/service-api.ts` (hub routing), `project-hub.ts` (ticket changes), `env.ts`.

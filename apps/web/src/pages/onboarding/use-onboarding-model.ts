@@ -1,13 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, HeldCreditAmount } from "@rakazo/contracts";
 import {
-  DEFAULT_MONTHLY_CREDIT_AMOUNT,
+  defaultMonthlyAmount,
   ModelCreditAmountSchema,
   ModelHeaderRowsSchema,
   modelHeadersInput,
   modelRoutingInput,
   OPENAI_COMPATIBLE_PROVIDER_ID,
-  offeredCreditAmounts,
+  offeredMonthlyAmounts,
   openAiCompatibleConnectReady,
   providerDisplayName,
 } from "@rakazo/contracts";
@@ -66,7 +66,8 @@ export function useOnboardingModel({
     current: BillingStatus;
   }>();
   const billing = refreshed?.previous === status ? refreshed.current : status;
-  const [amount, setAmount] = useState<HeldCreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
+  const [chosenAmount, setAmount] = useState<HeldCreditAmount | null>(null);
+  const amount = chosenAmount ?? defaultMonthlyAmount(billing);
   const needsPlan = !starterCredits && needsCreditPlan(billing);
   const offerCredits =
     starterCredits ||
@@ -352,7 +353,8 @@ export function useOnboardingModel({
     saveModel,
     funding,
     needsPlan,
-    creditAmounts: offeredCreditAmounts(billing),
+    creditAmounts: offeredMonthlyAmounts(billing),
+    monthlyFeeCents: billing?.monthlyPlatformFeeCents,
     amount,
     setAmount,
     offerCredits,

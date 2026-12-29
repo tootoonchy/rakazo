@@ -32,6 +32,11 @@ describe("SERVICE_HUBS", () => {
     expect(() => load([{ ...hub, secret: main }])).toThrow(/no other hub/);
     expect(() => load([hub, { ...hub, secret: "w".repeat(32) }])).toThrow(/unique/);
     expect(() => load([hub], "")).toThrow(/needs SERVICE_API_SECRET/);
+    for (const id of ["visa-project-b", "visa-project"]) {
+      const extended = { id, secret: "w".repeat(32) };
+      expect(() => load([hub, extended])).toThrow(/extend another/);
+      expect(() => load([extended, hub])).toThrow(/extend another/);
+    }
     expect(() => load([{ ...hub, url: "http://visa.example.test" }])).toThrow(/https/);
   });
 

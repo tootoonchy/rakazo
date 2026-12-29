@@ -53,8 +53,8 @@ export function formatMonthlyPrice(cents: number, locale: string): string {
 }
 
 /** "2.5× usage" beside a monthly plan, against the smallest one; none for the smallest. */
-export function planUsageLabel(cents: number, locale: string): string | null {
-  const multiple = planUsageMultiple(cents);
+export function planUsageLabel(cents: number, locale: string, feeCents = 0): string | null {
+  const multiple = planUsageMultiple(cents, feeCents);
   if (multiple <= 1) return null;
   return i18n._({
     id: "B9XMpo",

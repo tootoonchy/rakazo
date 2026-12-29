@@ -4,9 +4,9 @@ import { ORPCError } from "@orpc/client";
 import type { BillingStatus, ByokInterval, ByokTier } from "@rakazo/contracts";
 import {
   billingPortalOffered,
-  DEFAULT_MONTHLY_CREDIT_AMOUNT,
+  defaultMonthlyAmount,
   ModelCreditAmountSchema,
-  offeredCreditAmounts,
+  offeredMonthlyAmounts,
 } from "@rakazo/contracts";
 import { formatBillingAmount, formatMonthlyPrice } from "@rakazo/i18n/billing";
 import { bestEffort } from "@rakazo/logging/best-effort";
@@ -63,7 +63,8 @@ export function OwnKeyOrCredits({
     t`Web, desktop and mobile`,
   ];
   const trialDays = status.trialDays;
-  const [amount, setAmount] = useState<CreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
+  const [chosenAmount, setAmount] = useState<CreditAmount | null>(null);
+  const amount = chosenAmount ?? defaultMonthlyAmount(status);
   const [chosenInterval, setByokInterval] = useState(initialInterval);
   const tiers = status.byokTiers ?? [];
   const [chosenTier, setTier] = useState(initialTier);
@@ -233,7 +234,8 @@ export function OwnKeyOrCredits({
           price={
             <CreditAmountSelect
               monthly
-              offered={offeredCreditAmounts(status)}
+              monthlyFeeCents={fee}
+              offered={offeredMonthlyAmounts(status)}
               value={amount}
               onChange={(next) => setAmount(ModelCreditAmountSchema.parse(next))}
             />

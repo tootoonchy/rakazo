@@ -55,7 +55,7 @@ dbTests("service API: the project hub's tickets (PostgreSQL)", () => {
     const email = `${id}@example.test`;
     await system.user.create({ data: { id, name: "Owner", email, emailVerified: true } });
     await system.organization.create({
-      data: { id, name: "Kettle", slug: id, createdAt: new Date() },
+      data: { id, name: "Kettle", slug: `project-${id}`, createdAt: new Date() },
     });
     await system.space.create({ data: { id, organizationId: id, name: "Kettle" } });
     await system.member.create({
@@ -92,7 +92,16 @@ dbTests("service API: the project hub's tickets (PostgreSQL)", () => {
       events,
       onTicketChange: forwardTicketChanges({
         prisma: db.prisma,
-        hub: { url: "https://hub.example", secret: "hub-secret", fetch: hubFetch as typeof fetch },
+        hubs: [
+          {
+            prefix: "project-",
+            hub: {
+              url: "https://hub.example",
+              secret: "hub-secret",
+              fetch: hubFetch as typeof fetch,
+            },
+          },
+        ],
       }),
     } as unknown as RouterDeps);
     client = createRouterClient(router, {

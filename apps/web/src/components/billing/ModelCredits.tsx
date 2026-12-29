@@ -5,12 +5,13 @@ import {
   byokTierChangeOffered,
   byokTrialRenewalOffered,
   byokYearlySwitchSavings,
-  DEFAULT_MONTHLY_CREDIT_AMOUNT,
+  defaultMonthlyAmount,
   HeldCreditAmountSchema,
   isCancelledTrial,
   MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
   offeredCreditAmounts,
+  offeredMonthlyAmounts,
   usdToCredits,
 } from "@rakazo/contracts";
 import {
@@ -132,9 +133,10 @@ export function ModelCreditsSettings({
   // Follows the plan until the owner picks an offered amount; only a live plan keeps a retired one.
   const amount: HeldCreditAmount =
     chosenAmount ??
-    (recurring ? HeldCreditAmountSchema : ModelCreditAmountSchema)
-      .catch(DEFAULT_MONTHLY_CREDIT_AMOUNT)
-      .parse(status.monthlyAmountCents);
+    (recurring
+      ? HeldCreditAmountSchema.safeParse(status.monthlyAmountCents).data
+      : offeredMonthlyAmounts(status).find((offered) => offered === status.monthlyAmountCents)) ??
+    defaultMonthlyAmount(status);
   const [topupAmount, setTopupAmount] = useState<CreditAmount>(MODEL_CREDIT_AMOUNTS[0]);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [interval, setByokInterval] = useState<ByokInterval>("month");
@@ -489,7 +491,8 @@ export function ModelCreditsSettings({
             <CreditAmountSelect
               monthly
               compact
-              offered={offeredCreditAmounts(status)}
+              monthlyFeeCents={status.monthlyPlatformFeeCents}
+              offered={offeredMonthlyAmounts(status)}
               value={amount}
               held={
                 recurring

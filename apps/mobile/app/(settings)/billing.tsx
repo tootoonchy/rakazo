@@ -9,10 +9,12 @@ import {
   byokYearlySwitchSavings,
   creditAmountChoices,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
+  defaultMonthlyAmount,
   HeldCreditAmountSchema,
   isCancelledTrial,
   ModelCreditAmountSchema,
   offeredCreditAmounts,
+  offeredMonthlyAmounts,
 } from "@rakazo/contracts";
 import {
   formatComputerHoursLeft,
@@ -100,7 +102,7 @@ export default function BillingScreen() {
     if (!status) return;
     rememberReferral(space ?? null, status.referral);
     setAmount(
-      HeldCreditAmountSchema.catch(DEFAULT_MONTHLY_CREDIT_AMOUNT).parse(status.monthlyAmountCents),
+      HeldCreditAmountSchema.catch(defaultMonthlyAmount(status)).parse(status.monthlyAmountCents),
     );
   }, [status, space]);
   const { error: readError, errorUpdatedAt } = statusQuery;
@@ -463,9 +465,9 @@ export default function BillingScreen() {
               <MenuView
                 actions={creditAmountChoices(
                   HeldCreditAmountSchema.catch(amount).parse(status.monthlyAmountCents),
-                  offeredCreditAmounts(status),
+                  offeredMonthlyAmounts(status),
                 ).map((value) => {
-                  const usage = planUsageLabel(value, locale);
+                  const usage = planUsageLabel(value, locale, status.monthlyPlatformFeeCents);
                   return {
                     id: String(value),
                     title: usage
