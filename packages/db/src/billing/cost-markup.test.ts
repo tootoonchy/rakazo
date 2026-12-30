@@ -2,8 +2,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   chargedMicros,
-  computersBilledToCredits,
-  computerTimeCostUsd,
   costMarkup,
   coveredCostUsd,
   creditsGrantedCents,
@@ -33,27 +31,15 @@ describe("cost markup", () => {
     expect(creditsGrantedCents(monthly, {})).toBe(20_000);
   });
 
-  it("takes computer time from credits only when the deployment says so, and refuses any other value", () => {
-    expect(computersBilledToCredits({})).toBe(false);
-    expect(computersBilledToCredits({ COMPUTER_USAGE_BILLING: "allowance" })).toBe(false);
-    expect(computersBilledToCredits({ COMPUTER_USAGE_BILLING: " credits " })).toBe(true);
-    for (const value of ["true", "1", "credit"]) {
-      expect(() => computersBilledToCredits({ COMPUTER_USAGE_BILLING: value })).toThrow(
-        "COMPUTER_USAGE_BILLING",
-      );
-    }
-  });
-
-  it("prices computer time by the hour, and a stretch at the markup like any other cost", () => {
-    const start = new Date("2027-01-01T00:00:00Z");
-    const later = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
-    // Ninety minutes at $0.20 an hour really cost $0.30.
-    expect(computerTimeCostUsd(200_000, start, later(90))).toBeCloseTo(0.3, 10);
-    expect(computerTimeCostUsd(200_000, later(5), start)).toBe(0);
+  it("adds no second markup to time held at an hourly price that carries it", () => {
     vi.stubEnv("COST_MARKUP", "2");
-    expect(chargedMicros(computerTimeCostUsd(50_000, start, later(60)), "computers")).toBe(
-      100_000n,
-    );
+    for (const kind of ["computer", "meeting", "telephony"]) {
+      expect(chargedMicros(0.1, "e2b", kind)).toBe(100_000n);
+      expect(coveredCostUsd(100_000n, "e2b", kind)).toBe(0.1);
+    }
+    expect(chargedMicros(0.1, "openrouter", "model")).toBe(200_000n);
+    // A search price that lands just above a whole micro is not rounded up past it.
+    expect(chargedMicros(0.007 * 1.1, "json", "web_search")).toBe(15_400n);
   });
 
   it("charges paid services at the deployment's markup when it sets one, else at their own", () => {

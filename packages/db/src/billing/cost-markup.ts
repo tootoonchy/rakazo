@@ -2,6 +2,8 @@
 
 /** Usage whose recorded cost is already the customer's price, so no markup is added on top. */
 const ALREADY_PRICED_PROVIDER = "services";
+/** Kinds held and charged by the hour, at a price that already carries the markup. */
+const HOURLY_PRICED_KINDS: ReadonlySet<string> = new Set(["computer", "meeting", "telephony"]);
 const MICROS = 1_000_000;
 
 /**
@@ -31,35 +33,37 @@ export function paidServiceMarkup(upstream: number, env: NodeJS.ProcessEnv = pro
 }
 
 /**
- * `COMPUTER_USAGE_BILLING`: what pays for computer time. Unset or `allowance` is the upstream
- * behavior: each plan includes an allowance of computer time. `credits` takes the time of
- * organizations that run on credits from those credits instead, at the real hourly cost times
- * `COST_MARKUP`; organizations on their own key keep their allowance. Any other value refuses to
- * start work rather than silently giving computer time away.
+ * How many times its cost a charge takes. A paid service call is recorded at the customer's price
+ * already, and so is time billed by the hour: its hourly price carries the markup, because holds
+ * and time left are counted in it.
  */
-export function computersBilledToCredits(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = env.COMPUTER_USAGE_BILLING?.trim();
-  if (!raw || raw === "allowance") return false;
-  if (raw === "credits") return true;
-  throw new Error('COMPUTER_USAGE_BILLING must be "allowance" or "credits"');
-}
-
-/** The real cost, in dollars, of a stretch of computer time at `hourlyCostMicros` an hour. */
-export function computerTimeCostUsd(hourlyCostMicros: number, from: Date, to: Date): number {
-  const hours = Math.max(0, to.getTime() - from.getTime()) / 3_600_000;
-  return (hours * hourlyCostMicros) / MICROS;
-}
+const markupOn = (provider?: string | null, kind?: string | null) =>
+  provider === ALREADY_PRICED_PROVIDER || (kind && HOURLY_PRICED_KINDS.has(kind))
+    ? 1
+    : costMarkup();
 
 /** The credits (in micro-dollars) a cost takes, rounded up so a charge is never below cost. */
-export function chargedMicros(costUsd: number, provider?: string | null): bigint {
-  const factor = provider === ALREADY_PRICED_PROVIDER ? 1 : costMarkup();
-  return BigInt(Math.ceil(costUsd * factor * MICROS));
+export function chargedMicros(
+  costUsd: number,
+  provider?: string | null,
+  kind?: string | null,
+): bigint {
+  const micros = costUsd * markupOn(provider, kind) * MICROS;
+  // A fixed search price and its multiplier can land just above a whole micro.
+  if (kind === "web_search") {
+    const whole = Math.round(micros);
+    if (whole > 0 && Math.abs(micros - whole) <= 2 * Number.EPSILON * micros) return BigInt(whole);
+  }
+  return BigInt(Math.ceil(micros));
 }
 
 /** The largest real cost a hold of credits covers: the inverse of {@link chargedMicros}. */
-export function coveredCostUsd(heldMicros: bigint, provider?: string | null): number {
-  const factor = provider === ALREADY_PRICED_PROVIDER ? 1 : costMarkup();
-  return Math.max(0, Number(heldMicros)) / MICROS / factor;
+export function coveredCostUsd(
+  heldMicros: bigint,
+  provider?: string | null,
+  kind?: string | null,
+): number {
+  return Math.max(0, Number(heldMicros)) / MICROS / markupOn(provider, kind);
 }
 
 /**

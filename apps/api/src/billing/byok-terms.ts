@@ -59,7 +59,7 @@ export function subscribedByokPrice(account: BillingAccount | null) {
 }
 
 /** The tiers on offer, in order; empty when the own-key plan is free. */
-export function byokTierOffers(sizeChoice: boolean, hourMicros?: number) {
+export function byokTierOffers(sizeChoice: boolean, hourMicros: number) {
   return ByokTierSchema.options.flatMap((tier) => {
     const terms = byokTierTerms(tier);
     if (!terms || !byokTierSold(tier)) return [];
@@ -71,7 +71,11 @@ export function byokTierOffers(sizeChoice: boolean, hourMicros?: number) {
         monthlyPriceCents,
         annualPriceCents: terms.annualPriceCents,
         computerSize: terms.computerSize,
-        computerHours: sandboxAllowanceHours(terms.computerAllowanceCents, hourMicros),
+        // What the plan's credits run a computer for, within its computer limit.
+        computerHours: sandboxAllowanceHours(
+          Math.min(terms.includedCreditCents, terms.limits.computer ?? Number.POSITIVE_INFINITY),
+          hourMicros,
+        ),
         ...(sizeChoice ? { computerSizeChoice: true as const } : {}),
         aiUsageMultiple: terms.aiUsageMultiple,
       },

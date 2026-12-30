@@ -15,8 +15,11 @@ const repository = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)$/.exec(
   process.env.GITHUB_REPOSITORY ?? "",
 );
 const feed = repository ? { owner: repository[1] ?? "", repo: repository[2] ?? "" } : null;
-// The brand's own icon, when the checkout has one beside upstream's.
-const art = `assets/brand/${BRAND.appIds.scheme}/icon.png`;
-const icon = existsSync(path.join(path.dirname(file), art)) ? art : null;
+// The brand's own art, when the checkout has one beside upstream's.
+const own = (name: string) => {
+  const art = `assets/brand/${BRAND.appIds.scheme}/${name}`;
+  return existsSync(path.join(path.dirname(file), art)) ? art : null;
+};
 const pkg = JSON.parse(readFileSync(file, "utf8"));
-writeFileSync(file, `${JSON.stringify(brandDesktopPackage(pkg, feed, BRAND, icon), null, 2)}\n`);
+const branded = brandDesktopPackage(pkg, feed, BRAND, own("icon.png"), own("menu-bar"));
+writeFileSync(file, `${JSON.stringify(branded, null, 2)}\n`);

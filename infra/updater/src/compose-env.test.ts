@@ -48,7 +48,6 @@ const PROTECTED_BROWSER_HOST =
 const WHITE_LABEL =
   "a white-label setting, set on the Railway service; Compose stays as upstream has it";
 const NOT_PASSED: Record<string, string> = {
-  COMPUTER_USAGE_BILLING: WHITE_LABEL,
   COST_MARKUP: WHITE_LABEL,
   DAILY_CREDIT_CAP_CENTS: WHITE_LABEL,
   EXPO_PUBLIC_API_URL: WHITE_LABEL,

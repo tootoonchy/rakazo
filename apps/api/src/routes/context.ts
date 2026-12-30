@@ -11,7 +11,9 @@ import {
   assertPersonalCliAvailable,
   availableModelCreditOfferings,
   CHATGPT_OAUTH_PROVIDER,
+  CLAUDE_CODE_PROVIDER_ID,
   CodexCatalogCache,
+  claudeCodeCatalogEntries,
   codexLiveCatalogsForSpace,
   connectablePersonalCli,
   connectedModelSeesImages,
@@ -24,6 +26,7 @@ import {
   hasHostedModelCredits,
   hasReadyModelCredential,
   hiddenCatalogModel,
+  isAcpPersonalCli,
   isAutoReviewCheckerConfigured,
   kickModelCredentialRefresh,
   listAvailablePiCatalog,
@@ -36,6 +39,7 @@ import {
   modelProviderAllowed,
   modelProviderAllowlist,
   offeredCatalog,
+  personalCliAccessCheck,
   personalCliCatalogEntries,
   providerCatalogCache,
   providerLiveCatalogsForSpace,
@@ -62,6 +66,7 @@ import {
   modelSupportsRole,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@rakazo/contracts";
+import { brandText } from "@rakazo/contracts/brand";
 import { ClientError } from "@rakazo/core";
 import {
   createGroupRepos,
@@ -253,19 +258,39 @@ export function createRouterContext(deps: RouterDeps) {
     let selected = providerLive.size
       ? await savedCatalogSelections(deps.prisma, actor.userId)
       : undefined;
+    const deploymentClaudeCode =
+      !deps.billing?.modelCreditsEnabled &&
+      deps.env.deploymentModelConfigured &&
+      deps.env.defaultProvider === CLAUDE_CODE_PROVIDER_ID &&
+      modelProviderAllowed(allowlist, CLAUDE_CODE_PROVIDER_ID) &&
+      !(await personalCliAccessCheck({ prisma: deps.prisma, billingEnabled: false })());
     const personalCliEntries =
       role === "main"
-        ? await personalCliCatalogEntries({
-            prisma: deps.prisma,
-            billingEnabled: deps.billing?.modelCreditsEnabled === true,
-            hostEligible: deps.personalCli?.hostEligible,
-          })
+        ? (
+            await personalCliCatalogEntries({
+              prisma: deps.prisma,
+              billingEnabled: deps.billing?.modelCreditsEnabled === true,
+              hostEligible: deps.personalCli?.hostEligible,
+            })
+          ).filter((entry) => !(deploymentClaudeCode && entry.provider === CLAUDE_CODE_PROVIDER_ID))
         : [];
+    const baseEntries = withLiveModelSettings(
+      auth,
+      applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
+    );
+    const deploymentClaudeCodeEntries: ModelCatalogEntry[] = deploymentClaudeCode
+      ? claudeCodeCatalogEntries(deps.env.defaultModel)
+          .filter(
+            (entry) =>
+              !baseEntries.some(
+                (existing) => existing.provider === entry.provider && existing.id === entry.id,
+              ),
+          )
+          .map((entry) => ({ ...entry, managed: true }))
+      : [];
     const merged: ModelCatalogEntry[] = [
-      ...withLiveModelSettings(
-        auth,
-        applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
-      ),
+      ...baseEntries,
+      ...deploymentClaudeCodeEntries,
       ...personalCliEntries,
       ...(role === "approval"
         ? decisionModelCatalog().filter((entry) =>
@@ -313,46 +338,51 @@ export function createRouterContext(deps: RouterDeps) {
     )
       selected = await savedCatalogSelections(deps.prisma, actor.userId);
     // A saved choice stays listed so its role can still be edited; its runs ask for a key.
-    return offeredCatalog(merged, selected)
-      .filter(
-        (entry) =>
-          (canRun(entry) &&
-            (!modelCreditOfferings() ||
-              !runsOnHostedCredits(auth, entry) ||
-              approved.some(
-                (offering) => offering.provider === entry.provider && offering.modelId === entry.id,
-              ))) ||
-          selected?.has(`${entry.provider}:${entry.id}`),
-      )
-      .map((entry) => {
-        const offering = approved.find(
-          (offering) =>
-            offering.provider === entry.provider &&
-            offering.modelId === entry.id &&
-            fundedProviders.has(entry.provider),
-        );
-        return offering
-          ? {
-              ...entry,
-              creditOfferingId: offering.id,
-              ...(offering.label ? { offeringLabel: offering.label } : {}),
-            }
-          : entry;
-      })
-      .map((entry) =>
-        (
-          modelCreditOfferings()
-            ? Boolean(entry.creditOfferingId)
-            : entry.provider === auth.managedProvider ||
-              auth.managedProviders?.includes(entry.provider)
+    return (
+      offeredCatalog(merged, selected)
+        .filter(
+          (entry) =>
+            (canRun(entry) &&
+              (!modelCreditOfferings() ||
+                !runsOnHostedCredits(auth, entry) ||
+                approved.some(
+                  (offering) =>
+                    offering.provider === entry.provider && offering.modelId === entry.id,
+                ))) ||
+            selected?.has(`${entry.provider}:${entry.id}`),
         )
-          ? {
-              ...entry,
-              managed: true,
-              billing: runsOnHostedCredits(auth, entry) ? "Uses Rakazo credits" : entry.billing,
-            }
-          : entry,
-      );
+        .map((entry) => {
+          const offering = approved.find(
+            (offering) =>
+              offering.provider === entry.provider &&
+              offering.modelId === entry.id &&
+              fundedProviders.has(entry.provider),
+          );
+          return offering
+            ? {
+                ...entry,
+                creditOfferingId: offering.id,
+                ...(offering.label ? { offeringLabel: offering.label } : {}),
+              }
+            : entry;
+        })
+        .map((entry) =>
+          (
+            modelCreditOfferings()
+              ? Boolean(entry.creditOfferingId)
+              : entry.provider === auth.managedProvider ||
+                auth.managedProviders?.includes(entry.provider)
+          )
+            ? {
+                ...entry,
+                managed: true,
+                billing: runsOnHostedCredits(auth, entry) ? "Uses Rakazo credits" : entry.billing,
+              }
+            : entry,
+        )
+        // Modified by Agental: these lines name the product.
+        .map((entry) => ({ ...entry, billing: brandText(entry.billing) }))
+    );
   };
 
   // Shown where a member chose no model, so the list names what actually runs and whether
@@ -576,7 +606,7 @@ export function createRouterContext(deps: RouterDeps) {
     for (const choice of choices) {
       assertModelProviderAllowed(choice.provider);
       const isPersonalCli = connectablePersonalCli(choice.provider) !== undefined;
-      if (isPersonalCli && (role !== "main" || options.allowCli === false)) {
+      if (isAcpPersonalCli(choice.provider) && (role !== "main" || options.allowCli === false)) {
         throw new ORPCError("BAD_REQUEST", {
           message:
             role === "main"
@@ -584,7 +614,13 @@ export function createRouterContext(deps: RouterDeps) {
               : "Local CLI connections can only be used as the main model.",
         });
       }
-      if (isPersonalCli) {
+      const deploymentClaudeCode =
+        !choice.credentialId &&
+        choice.provider === CLAUDE_CODE_PROVIDER_ID &&
+        !deps.billing?.modelCreditsEnabled &&
+        deps.env.deploymentModelConfigured &&
+        deps.env.defaultProvider === CLAUDE_CODE_PROVIDER_ID;
+      if (isPersonalCli && !deploymentClaudeCode) {
         await assertPersonalCliAvailable(choice.provider, {
           prisma: deps.prisma,
           billingEnabled: deps.billing?.modelCreditsEnabled,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentUsage, BillingCreditPurchase } from "@rakazo/adapter-kit";
 import type { BillingKind } from "@rakazo/contracts";
+import { BillingKindSchema } from "@rakazo/contracts";
 import {
   BillingKindLimitError,
   MODEL_CREDITS_EXHAUSTED_ERROR,
@@ -399,6 +400,65 @@ function kindLimitCents(state: BillingSnapshot, kind: BillingKind) {
   })?.limits[kind];
 }
 
+/** The plan's current monthly window, else the calendar month in UTC. */
+function periodWindow(state: BillingSnapshot | null, now: Date): { start: Date; end: Date } {
+  return (
+    (state?.billingPeriodStartsAt &&
+      state.billingPeriodEndsAt &&
+      unifiedPlanAllowanceWindow(
+        state.billingPeriodStartsAt,
+        state.billingPeriodEndsAt,
+        state.billingByokInterval === "year" ? "year" : "month",
+        now,
+      )) || {
+      start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+      end: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
+    }
+  );
+}
+
+function periodStart(state: BillingSnapshot | null, now: Date): Date {
+  return periodWindow(state, now).start;
+}
+
+/** The kinds whose limit on included credits is used up this period, and when it resets. */
+export async function usedUpKindLimits(
+  prisma: PrismaClient,
+  organizationId: string,
+  now = new Date(),
+): Promise<Array<{ kind: BillingKind; resetsAt: Date }>> {
+  const limits = await includedKindLimits(prisma, organizationId, BillingKindSchema.options, now);
+  const usedUp = limits.filter((limit) => limit.limitMicros > 0n && limit.leftMicros === 0n);
+  if (!usedUp.length) return [];
+  const { end } = periodWindow(
+    billingSnapshot(await prisma.billingAccount.findUnique({ where: { organizationId } })),
+    now,
+  );
+  return usedUp.map((limit) => ({ kind: limit.kind, resetsAt: end }));
+}
+
+/**
+ * What each computer was charged this period, in micros, by computer id. Time still held is
+ * counted once its run settles.
+ */
+export async function computerChargesThisPeriod(
+  prisma: PrismaClient,
+  organizationId: string,
+  now = new Date(),
+): Promise<Map<string, number>> {
+  const since = periodStart(
+    billingSnapshot(await prisma.billingAccount.findUnique({ where: { organizationId } })),
+    now,
+  );
+  const rows = await prisma.$queryRaw<Array<{ computerId: string; micros: bigint }>>`
+    SELECT split_part("callId", ':', 2) AS "computerId", SUM(-"amountMicros")::bigint AS micros
+    FROM model_credit_entries
+    WHERE "organizationId"=${organizationId} AND kind='computer' AND NOT pending
+      AND "createdAt" >= ${since}
+    GROUP BY 1`;
+  return new Map(rows.map((row) => [row.computerId, Number(row.micros)]));
+}
+
 /**
  * How much more of the plan's included credits this kind may spend this period, or null when
  * the plan does not limit it. The period is the plan's monthly window, else the calendar month.
@@ -412,16 +472,7 @@ async function includedKindRoom(
 ): Promise<bigint | null> {
   const limitCents = kindLimitCents(state, kind);
   if (limitCents === undefined) return null;
-  const since =
-    (state.billingPeriodStartsAt &&
-      state.billingPeriodEndsAt &&
-      unifiedPlanAllowanceWindow(
-        state.billingPeriodStartsAt,
-        state.billingPeriodEndsAt,
-        state.billingByokInterval === "year" ? "year" : "month",
-        now,
-      )?.start) ||
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const since = periodStart(state, now);
   const [row] = await tx.$queryRaw<[{ spent: bigint }]>`
     SELECT COALESCE(SUM((a->>'amountMicros')::bigint), 0)::bigint AS "spent"
     FROM model_credit_entries e
@@ -525,8 +576,7 @@ export async function reserveCredits(
   const limited = kindHasLimit(kind);
   if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0 || maxCostUsd > 10_000)
     throw new Error(MODEL_UNPRICED_FOR_CREDITS_ERROR);
-  // Modified by Agental: credits are held at the deployment's markup over real cost.
-  const amountMicros = chargedMicros(maxCostUsd, attribution?.provider);
+  const amountMicros = chargedMicros(maxCostUsd, attribution?.provider, kind);
   const callId = attribution?.callId ?? randomUUID();
   const source = `call:${callId}`;
   const attempt = async (allowMissingAccountRetry: boolean): Promise<string> => {
@@ -799,8 +849,7 @@ export async function settleCreditsTx(
   await expireCreditLots(tx, scope.organizationId, now);
   const entry = await tx.billingEntry.findUnique({ where: { id: reservationId } });
   if (!entry || (!entry.pending && !reconcile)) return;
-  // Modified by Agental: settled at the same markup the hold was taken at.
-  const amountMicros = -chargedMicros(costUsd, entry.provider);
+  const amountMicros = -chargedMicros(costUsd, entry.provider, entry.kind);
   if (!entry.pending && amountMicros === entry.amountMicros) return;
   let allocations = storedCreditAllocations(entry);
   const difference = amountMicros - entry.amountMicros;

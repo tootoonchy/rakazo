@@ -19,6 +19,14 @@ describe("brandDesktopPackage", () => {
       { owner: "example", repo: "app" },
       BRANDS.agental,
       "assets/brand/agental/icon.png",
+      "assets/brand/agental/menu-bar",
+    );
+    // Upstream's mark never reaches the menu bar.
+    expect(branded.build.extraResources).toEqual(
+      expect.arrayContaining([
+        { from: "assets/app-icons", to: "app-icons", filter: ["**/*", "!QuickAskTemplate*.png"] },
+        { from: "assets/brand/agental/menu-bar", to: "app-icons" },
+      ]),
     );
     for (const platform of ["mac", "win", "linux"]) {
       expect(branded.build[platform].icon).toBe("assets/brand/agental/icon.png");
