@@ -70,11 +70,9 @@ export const BILLING_KIND_LIMIT_ERROR =
 /** An operator-set usage ceiling; buying credits does not lift it. */
 export const MODEL_CREDIT_CAP_REACHED_ERROR = "Usage limit reached. Contact support to continue.";
 
-/** Modified by Agental: the deployment's ceiling on one day's credits; it lifts at the next UTC day. */
+/** Modified by Agental: one day's credit ceiling, and a premium model on credits without opt-in. */
 export const MODEL_CREDIT_DAILY_CAP_ERROR =
   "Daily usage limit reached. Work can continue tomorrow.";
-
-/** Modified by Agental: a premium model on credits, in an organization that has not opted in. */
 export const MODEL_PREMIUM_NOT_INCLUDED_ERROR =
   "This model is not included in your plan. Choose another model.";
 
@@ -325,7 +323,7 @@ const MALFORMED_KEY_HEADER =
 
 /** The provider says the selected model is gone or cannot serve this kind of request. */
 const MODEL_UNAVAILABLE =
-  /^(?:unsupported|unknown|unrecognized)[ _-]model\b(?![ :]+(?:parameters?|fields?|options?|settings?)\b)|\bmodel\b(?:(?!\.\s)[\s\S]){0,80}?\b(?:not found|does not exist|unavailable|not available|not supported|isn['\u2019]t supported|(?:is|has been) deprecated|does(?: not|n['\u2019]t) support|requires the use of|requires [\w -]{1,30}\bregions?|is hosted outside\b|is not a chat model|only supports (?:the )?(?:\/|[\w ./-]{1,40}\b(?:endpoint|API)\b))|\bnot supported (?:with|by|for) (?:this|the) model\b|^feature 'tool calls' is not (?:currently )?supported\b|^Invalid inference request\. Check the model's supported parameters\b|\bDEGRADED function cannot be invoked\b/i;
+  /^(?:unsupported|unknown|unrecognized)[ _-]model\b(?![ :]+(?:parameters?|fields?|options?|settings?)\b)|\bmodel\b(?:(?!\.\s)[\s\S]){0,80}?\b(?:not found|does not exist|unavailable|not available|not supported|isn['\u2019]t supported|(?:is|has been) deprecated|does(?: not|n['\u2019]t) support|requires the use of|requires [\w -]{1,30}\bregions?|is hosted outside\b|is not a chat model|only supports (?:the )?(?:\/|[\w ./-]{1,40}\b(?:endpoint|API)\b))|\bnot supported (?:with|by|for) (?:this|the) model\b|^feature 'tool calls' is not (?:currently )?supported\b|^Invalid inference request\. Check the model's supported parameters\b|\bDEGRADED function cannot be invoked\b|\bthe provided model identifier is invalid\b/i;
 
 const PROVIDER_CONTEXT_OVERFLOW =
   /context[_ -](?:length|size|window)|maximum context|exceeds the model context|prompt is too long|too many (?:tokens|images)|request too large/i;
@@ -504,6 +502,16 @@ export function normalizeRunError(
     };
   }
   if (MALFORMED_KEY_HEADER.test(trimmed)) {
+    return {
+      summary: translate("{provider} rejected the API key. Check your connection settings.", {
+        provider: translate("Your model provider"),
+      }),
+      details,
+      recovery: "connection",
+      kind: "auth",
+    };
+  }
+  if (/^Azure OpenAI base URL is required\b/i.test(trimmed)) {
     return {
       summary: translate("{provider} rejected the API key. Check your connection settings.", {
         provider: translate("Your model provider"),
@@ -720,7 +728,8 @@ export function normalizeRunError(
     payload.code === "model_terms_required" ||
     (status === 400 && /^Model \S+ (?:is not|isn['’]t) included in /i.test(message)) ||
     (!(status !== undefined && status >= 500) &&
-      /\b(?:trains?|training) on (?:request|prompt|user|your) data\b/i.test(message))
+      (/\b(?:trains?|training) on (?:request|prompt|user|your) data\b/i.test(message) ||
+        /\brequires? beta access\b/i.test(message)))
   ) {
     // The key works, but the provider refuses this model to the account or plan, serves it
     // only inside its own apps, or the account's privacy settings exclude models that train on
@@ -795,6 +804,71 @@ export function normalizeRunError(
     ...(status !== undefined ? { status } : {}),
     providerMessage: message,
   };
+}
+
+const GENERIC_PROVIDER_MESSAGE =
+  /^(?:unauthorized|forbidden|bad request|not found|internal server error|service unavailable|bad gateway|gateway timeout|too many requests|provider returned error|connection error|request timed out|timed out|timeout|terminated|fetch failed|network error|socket hang up)\.?$/i;
+
+const TRANSPORT_OR_OVERLOAD_MESSAGE =
+  /\b(?:ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|ECONNRESET|UND_ERR_CONNECT_TIMEOUT)\b|overload|over capacity|temporarily unavailable|service unavailable|timed?[_ -]?out|connection refused|connection reset|socket hang up/i;
+
+const INLINE_HEADLINE_MAX_LENGTH = 160;
+
+type RunErrorDisplay = {
+  /** Primary text shown immediately to the user. */
+  headline: string;
+  /** True only when Details holds extra information not already visible inline. */
+  hasMoreDetails: boolean;
+};
+
+/**
+ * Pick the clearest immediate headline for a run error and whether a Details disclosure adds
+ * anything beyond what is already visible inline.
+ */
+export function runErrorDisplay(
+  error:
+    | Pick<
+        ReturnType<typeof normalizeRunError>,
+        "summary" | "details" | "providerMessage" | "kind" | "resetAt" | "recovery" | "retryMayHelp"
+      >
+    | null
+    | undefined,
+): RunErrorDisplay | null {
+  if (!error) return null;
+  const raw = error.providerMessage?.replace(/\s+/g, " ").trim() ?? "";
+  const isRawEnvelope = /^[[{<]/.test(raw);
+  const hasUrl = /https?:\/\//i.test(raw);
+  const isMultiLineFallback = !error.providerMessage && error.details.includes("\n");
+  const isCleanProviderMessage =
+    raw.length > 0 &&
+    !isRawEnvelope &&
+    !hasUrl &&
+    !GENERIC_PROVIDER_MESSAGE.test(raw) &&
+    !TRANSPORT_OR_OVERLOAD_MESSAGE.test(raw) &&
+    raw.length <= INLINE_HEADLINE_MAX_LENGTH;
+
+  // Promote a clean, specific provider message to the headline when our summary is a generic
+  // wrapper (auth, model/access, credit/spending without a reset date, or unclassified errors).
+  const preferProviderHeadline =
+    isCleanProviderMessage &&
+    error.resetAt === undefined &&
+    error.retryMayHelp !== true &&
+    (error.kind === undefined ||
+      error.kind === "auth" ||
+      error.kind === "model" ||
+      error.kind === "access" ||
+      error.kind === "credit" ||
+      error.kind === "spending" ||
+      error.kind === "key");
+
+  if (preferProviderHeadline) {
+    return { headline: raw, hasMoreDetails: false };
+  }
+
+  const hasMoreDetails =
+    isMultiLineFallback || isRawEnvelope || hasUrl || raw.length > INLINE_HEADLINE_MAX_LENGTH;
+
+  return { headline: error.summary, hasMoreDetails };
 }
 
 const UNREACHABLE_MODEL_SERVER =

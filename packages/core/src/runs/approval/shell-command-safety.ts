@@ -848,6 +848,7 @@ export function classifyShellCommand(command: string): ShellCommandVerdict {
       allowsStandingCommandRule: false,
     };
   }
+
   const keys = new Set<string>();
   const consequentialKeys = new Set<string>();
   let allKeysValid = !parsed.hasSubstitution && !parsed.hasUnclosedQuote && !parsed.hasAnsiQuote;
@@ -908,8 +909,6 @@ export function classifyShellCommand(command: string): ShellCommandVerdict {
 
   const commandKeys = [...keys];
   const consequentialCommandKeys = [...consequentialKeys];
-  // Modified by Agental: no early exit for a script without a command segment. Arithmetic, tests,
-  // bare redirections and empty loops have none, and their expansions still run commands.
   if (
     !parsed.hasRedirection &&
     !parsed.hasSubstitution &&

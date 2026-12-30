@@ -100,6 +100,19 @@ ticket has its copy. The database migrates before the settings are checked, so s
 hub created keep their `external_id`, but their `ticket_id` changes, so a hub finds them by
 `external_id`.
 
+### Settings since upstream 0.48 and 0.49
+
+| Name                     | Set to                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BILLING_CONFIGURATION`  | Must hold hourly computer prices before the first deploy of 0.48 or later, or the service does not start. See `docs/agental-billing.md`.                                                                                                                   |
+| `COMPUTER_USAGE_BILLING` | Remove it after that deploy: it is no longer read.                                                                                                                                                                                                         |
+| `WORKSPACE_SAVE_MAX_GB`  | The backup limit per bot computer is now 20 GiB (was 5). A save is staged on the data volume, so keep more than this free there, or set `5` to stay on the old limit. A computer too large for the limit or the free space keeps running without a backup. |
+| `SANDBOX_IDLE_MS`        | Not changed. A background command on a bot computer is now stopped after 24 hours, unless this is `0`, which also turns idle sleep off.                                                                                                                    |
+| `EMAIL_COPY_DIR`         | Still left unset. Copy written later also needs Thai and Vietnamese, and `services`, `servicesLink` and `bookingLink` in the `welcome` email.                                                                                                              |
+
+Adding an API from a private OpenAPI address now sends the key only when that address answers 401 or
+403 to a request without it.
+
 ## The service API
 
 Server to server, every call with `Authorization: Bearer <SERVICE_API_SECRET>`. Each call is
