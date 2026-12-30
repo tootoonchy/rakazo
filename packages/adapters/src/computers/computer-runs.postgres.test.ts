@@ -4,16 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AdapterContext, JobPublisher } from "@rakazo/adapter-kit";
 import { SandboxAllowanceUsedError, SandboxUnresponsiveError } from "@rakazo/adapter-kit";
-import { MODEL_CREDITS_EXHAUSTED_ERROR } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   asSystem,
+  billingConfiguration,
   createDb,
   creditAccount,
   reconcileComputerRuns,
   reconcileCreditPurchase,
   recordComputerRunEnd,
   recordComputerRunStart,
+  reserveCredits,
   runAsSystem,
   runAsTenant,
 } from "@rakazo/db";
@@ -94,8 +95,117 @@ describePostgres("computer runs (PostgreSQL)", () => {
         where: { computerId: computer.id },
         orderBy: { startedAt: "asc" },
       });
-    return { id, computer, sandbox, tenant, start, sleep, runs };
+    return { id, computer, sandbox, tenant, start, sleep, runs, jobs: deps.jobs };
   }
+
+  describe("charged to credits", () => {
+    let settings: { modelCreditsEnabled: boolean } | null;
+    const configuration = billingConfiguration()!;
+    beforeAll(async () => {
+      settings = await system.deploymentSettings.findUnique({
+        where: { id: "default" },
+        select: { modelCreditsEnabled: true },
+      });
+      await system.deploymentSettings.upsert({
+        where: { id: "default" },
+        create: { id: "default", modelCreditsEnabled: true },
+        update: { modelCreditsEnabled: true },
+      });
+    });
+    afterAll(async () => {
+      vi.unstubAllEnvs();
+      if (settings)
+        await system.deploymentSettings.update({ where: { id: "default" }, data: settings });
+      else await system.deploymentSettings.delete({ where: { id: "default" } });
+    });
+    // $0.36 an hour, 100 micros a second, at every size; ten-minute holds.
+    const billed = () => {
+      vi.stubEnv(
+        "BILLING_CONFIGURATION",
+        JSON.stringify({
+          ...configuration,
+          kinds: {
+            ...configuration.kinds,
+            computer: {
+              unitPricesUsd: { "standard-hour": 0.36, "large-hour": 0.36, "xlarge-hour": 0.36 },
+              longestHoldMinutes: 10,
+            },
+          },
+        }),
+      );
+    };
+    const fund = (id: string, cents: number) =>
+      reconcileCreditPurchase(system, id, { id: `${id}-${cents}`, amountCents: cents });
+
+    it("holds a billed computer's time, stops it when no more can be funded and charges what it ran", async () => {
+      billed();
+      const o = await owner();
+      Object.assign(o.sandbox, { billsWhileRunning: () => true });
+      await creditAccount(system, o.id);
+      await expect(o.start()).rejects.toBeInstanceOf(SandboxAllowanceUsedError);
+
+      await fund(o.id, 100);
+      await o.start();
+      const [run] = await o.runs();
+      expect(run).toMatchObject({ hourlyPriceMicros: 360_000n });
+      // Ten minutes, plus the seconds provisioning ran before the hold.
+      const held = run!.heldUntil!.getTime() - run!.startedAt.getTime();
+      expect(held).toBeGreaterThanOrEqual(600_000);
+      expect(held).toBeLessThan(610_000);
+      expect(o.jobs.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: { computerId: o.id },
+          replaceKey: `computer.billing-hold:${o.id}`,
+        }),
+      );
+
+      // Another charge takes the rest, and the hold is about to run out.
+      const { balanceMicros } = await creditAccount(system, o.id);
+      await reserveCredits(system, "model", o.id, Number(balanceMicros) / 1_000_000);
+      await system.computerRun.update({
+        where: { id: run!.id },
+        data: { heldUntil: new Date(Date.now() + 30_000) },
+      });
+      await o.sleep();
+
+      expect((await system.computer.findUniqueOrThrow({ where: { id: o.id } })).state).toBe(
+        "suspended",
+      );
+      const [ended] = await o.runs();
+      expect(ended).toMatchObject({ endReason: "allowance" });
+      expect(ended!.settledAt).not.toBeNull();
+      const seconds = (ended!.endedAt!.getTime() - ended!.startedAt.getTime()) / 1000;
+      const [hold] = await system.billingEntry.findMany({
+        where: { id: { startsWith: `computer:${o.id}:` } },
+      });
+      expect(hold).toMatchObject({
+        pending: false,
+        amountMicros: -BigInt(Math.ceil(seconds * 100)),
+      });
+    });
+
+    it("only records a computer on its owner's own provider account", async () => {
+      billed();
+      const o = await owner();
+      const provision = o.sandbox.provision.bind(o.sandbox);
+      Object.assign(o.sandbox, {
+        billsWhileRunning: () => true,
+        ownConnection: async () => true,
+        provision: async (...args: Parameters<typeof provision>) => ({
+          ...(await provision(...args)),
+          ownConnection: true,
+        }),
+      });
+      await creditAccount(system, o.id);
+
+      await o.start();
+      expect(await o.runs()).toMatchObject([{ ownConnection: true, hourlyPriceMicros: null }]);
+      await o.sleep();
+      expect(
+        await system.billingEntry.count({ where: { id: { startsWith: `computer:${o.id}:` } } }),
+      ).toBe(0);
+    });
+  });
 
   it("stops a computer on shutdown despite the lease a killed turn left behind", async () => {
     const o = await owner();
@@ -442,85 +552,6 @@ describePostgres("computer runs (PostgreSQL)", () => {
     expect(await o.runs()).toEqual([
       expect.objectContaining({ computerId: o.id, spaceId: null, userId: null, kind: "fake" }),
     ]);
-  });
-
-  // Modified by Agental: computer time taken from credits, through the real start and idle check.
-  it("takes a credit organization's computer time from its credits, stops it at zero and refuses the next start", async () => {
-    vi.stubEnv("COMPUTER_USAGE_BILLING", "credits");
-    vi.stubEnv("COST_MARKUP", "2");
-    const o = await owner();
-    Object.assign(o.sandbox, { billsWhileRunning: () => true });
-    await creditAccount(system, o.id);
-    await system.modelCreditAccount.update({
-      where: { organizationId: o.id },
-      data: { mode: "credits" },
-    });
-    await reconcileCreditPurchase(system, o.id, { id: `${o.id}-paid`, amountCents: 50 });
-    const balance = async () => Number((await creditAccount(system, o.id)).balanceMicros) / 1e6;
-    /** Starts the computer as if an hour ago, so the idle check finds an hour to take. */
-    const runForAnHour = async () => {
-      await o.start();
-      const run = (await o.runs()).at(-1)!;
-      const hourAgo = new Date(Date.now() - 3_600_000);
-      await system.computer.update({ where: { id: o.id }, data: { runningSince: hourAgo } });
-      await system.computerRun.update({ where: { id: run.id }, data: { startedAt: hourAgo } });
-      await o.sleep();
-      return (await o.runs()).at(-1)!;
-    };
-
-    // The run carries the rate from its start: a computer that does not say its size, at the
-    // hourly rate for those. One hour really cost $0.20, so $0.40 of the $0.50 are taken.
-    const first = await runForAnHour();
-    expect(first).toMatchObject({ creditRateMicros: 200_000, endReason: "idle" });
-    expect(first.creditedThroughAt).toEqual(first.endedAt);
-    expect(await balance()).toBeCloseTo(0.1, 2);
-
-    // The next hour costs more than is left: it is taken, the computer is stopped for it, and
-    // the person is told why.
-    const second = await runForAnHour();
-    expect(second.endReason).toBe("allowance");
-    expect(await balance()).toBeCloseTo(-0.3, 2);
-    expect((await system.computer.findUniqueOrThrow({ where: { id: o.id } })).state).toBe(
-      "suspended",
-    );
-    const refused = await o.start().catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(SandboxAllowanceUsedError);
-    expect((refused as Error).message).toBe(MODEL_CREDITS_EXHAUSTED_ERROR);
-  });
-
-  it("takes no credits for time after the provider stopped the computer", async () => {
-    vi.stubEnv("COMPUTER_USAGE_BILLING", "credits");
-    vi.stubEnv("COST_MARKUP", "2");
-    const o = await owner();
-    Object.assign(o.sandbox, { billsWhileRunning: () => true });
-    await creditAccount(system, o.id);
-    await system.modelCreditAccount.update({
-      where: { organizationId: o.id },
-      data: { mode: "credits" },
-    });
-    await reconcileCreditPurchase(system, o.id, { id: `${o.id}-paid`, amountCents: 500 });
-    await o.start();
-    // Started four hours ago and last seen running three hours ago: one hour was really used.
-    const lastSeenAt = new Date(Date.now() - 3 * 3_600_000);
-    const startedAt = new Date(lastSeenAt.getTime() - 3_600_000);
-    await system.computer.update({ where: { id: o.id }, data: { runningSince: startedAt } });
-    await system.computerRun.updateMany({
-      where: { computerId: o.id },
-      data: { startedAt, lastSeenAt },
-    });
-    o.sandbox.isRunning = async () => false;
-    o.sandbox.exportWorkspace = async function* () {
-      yield* [];
-      throw Object.assign(new Error("sandbox removed"), { name: "SandboxNotFoundError" });
-    };
-
-    await o.sleep();
-
-    const [run] = await o.runs();
-    expect(run).toMatchObject({ endReason: "gone", endedAt: lastSeenAt });
-    expect(run!.creditedThroughAt).toEqual(lastSeenAt);
-    // One hour at $0.20, twice over: $0.40 of the $5.00, not the four hours since the start.
-    expect(Number((await creditAccount(system, o.id)).balanceMicros) / 1e6).toBeCloseTo(4.6, 2);
   });
 
   it("does not record host computers, whose stop only Electron sees", async () => {

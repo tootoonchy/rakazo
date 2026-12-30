@@ -13,7 +13,7 @@ import { CreateRoutineInput, creditAlertLevel, McpServerConfigInput } from "@rak
 import { hasValidBearerToken } from "@rakazo/core/node/secrets-guard";
 import type { Prisma, PrismaClient, Ticket } from "@rakazo/db";
 import {
-  COMPUTER_USAGE_PROVIDER,
+  costMarkup,
   createHubTicket,
   createOrganizationWithDefaultSpace,
   creditsUsedSinceAdded,
@@ -473,15 +473,16 @@ async function usageReport(prisma: PrismaClient, month: string, hub: Hub) {
       (SELECT -SUM(e."amountMicros") / 1e6 FROM model_credit_entries e JOIN usage_records u ON u."callId" = e."callId"
         WHERE e."organizationId" = o.id AND e.pending = false AND u.provider <> 'services'
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS charged,
-      (SELECT SUM((e.usage->>'costUsd')::float8) FROM model_credit_entries e
-        WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = ${COMPUTER_USAGE_PROVIDER}
+      (SELECT SUM(COALESCE((e.usage->>'costUsd')::float8, -e."amountMicros" / 1e6 / ${costMarkup()}::float8))
+        FROM model_credit_entries e
+        WHERE e."organizationId" = o.id AND e.pending = false AND (e.kind = 'computer' OR e.provider = 'computers')
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "computerCost",
       (SELECT -SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
-        WHERE e."organizationId" = o.id AND e.pending = false AND e.provider = ${COMPUTER_USAGE_PROVIDER}
+        WHERE e."organizationId" = o.id AND e.pending = false AND (e.kind = 'computer' OR e.provider = 'computers')
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "computerCharged",
       (SELECT -SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
         WHERE e."organizationId" = o.id AND e.pending = false
-          AND (e.provider = 'services' OR e.kind IN ('speech', 'image', 'video'))
+          AND (e.provider = 'services' OR e.kind IN ('speech', 'image', 'video', 'meeting', 'telephony', 'web_search'))
           AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::float8 AS "servicesCharged",
       (SELECT SUM(e."amountMicros") / 1e6 FROM model_credit_entries e
         WHERE e."organizationId" = o.id AND e.source LIKE 'purchase:%'

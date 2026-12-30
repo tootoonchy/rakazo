@@ -4,6 +4,7 @@ import type {
   ByokInterval,
   ByokTier,
   ComputerSize,
+  DevSandboxSize,
 } from "@rakazo/contracts";
 import { BillingConfigurationSchema, ByokTierSchema } from "@rakazo/contracts";
 import { BRAND } from "@rakazo/contracts/brand";
@@ -49,7 +50,15 @@ export function requireBillingConfiguration(billingEnabled: boolean) {
  */
 function refuseTwoMarkups(configured: BillingConfiguration) {
   if (costMarkup() === 1) return;
-  for (const kind of ["model", "speech", "image", "video"] as const) {
+  for (const kind of [
+    "model",
+    "speech",
+    "image",
+    "video",
+    "meeting",
+    "telephony",
+    "web_search",
+  ] as const) {
     const price = configured.kinds[kind];
     if ("multiple" in price && price.multiple !== 1)
       throw new Error(`BILLING_CONFIGURATION must price ${kind} at multiple 1 beside COST_MARKUP`);
@@ -60,6 +69,38 @@ function refuseTwoMarkups(configured: BillingConfiguration) {
 export function customerPriceUsd(kind: BillingKind, costUsd: number): number {
   const price = billingConfiguration()?.kinds[kind];
   return price && "multiple" in price ? costUsd * price.multiple : costUsd;
+}
+
+/**
+ * What an hour of computer time at `size` costs the customer, in micros, or null without a
+ * configuration. A size the provider cannot confirm is priced as the largest; a small dev sandbox
+ * as half a Standard one. Modified by Agental: the configured price is taken at `COST_MARKUP`.
+ */
+export function computerHourPriceMicros(size: DevSandboxSize | undefined): number | null {
+  const price = billingConfiguration()?.kinds.computer;
+  if (!price || !("unitPricesUsd" in price)) return null;
+  const hour = (unit: ComputerSize) =>
+    (price.unitPricesUsd[`${unit}-hour`] ?? 0) * costMarkup() * 1_000_000;
+  return Math.round(size === "small" ? hour("standard") / 2 : hour(size ?? "xlarge"));
+}
+
+/**
+ * What an hour of a per-minute kind costs the customer, in micros: the deployment's price per
+ * minute when it sets one, else the provider's cost per minute times the kind's multiple. Zero
+ * when the deployment pays the provider nothing, or bills nothing without a configuration.
+ * Modified by Agental: either is taken at `COST_MARKUP`.
+ */
+export function minuteKindHourMicros(
+  kind: "meeting" | "telephony",
+  providerMinuteCostUsd: number | undefined,
+): number {
+  const price = billingConfiguration()?.kinds[kind];
+  if (!price || !providerMinuteCostUsd || providerMinuteCostUsd <= 0) return 0;
+  const minuteUsd =
+    "unitPricesUsd" in price
+      ? (price.unitPricesUsd.minute ?? 0)
+      : providerMinuteCostUsd * price.multiple;
+  return Math.round(minuteUsd * costMarkup() * 60 * 1_000_000);
 }
 
 /** The most one hold of this kind may cover, in seconds, or undefined when the deployment sets none. */
@@ -96,11 +137,6 @@ export function byokTierComputerSize(tier: ByokTier): ComputerSize {
 /** The trial's terms, or null where no plans are sold. */
 export function trialTerms() {
   return billingConfiguration()?.plans.trial ?? null;
-}
-
-/** The allowances kept apart from the wallet, or null where nothing is metered. */
-export function allowanceTerms() {
-  return billingConfiguration()?.allowances ?? null;
 }
 
 /**

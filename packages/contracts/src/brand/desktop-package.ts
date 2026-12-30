@@ -11,6 +11,7 @@ type DesktopPackage = {
     mac?: { extendInfo?: Record<string, unknown> } & Record<string, unknown>;
     win?: Record<string, unknown>;
     linux?: Record<string, unknown>;
+    extraResources?: unknown[];
     publish?: unknown;
   } & Record<string, unknown>;
 };
@@ -20,13 +21,15 @@ type DesktopPackage = {
  * identifier and the permission prompts. Binary names, paths and the package name stay as
  * upstream has them. Updates come from `feed`, the repository that publishes this brand's
  * releases; with none the app is packaged without an update feed, never with upstream's.
- * `icon` is the brand's own icon file, relative to the package, when it has one.
+ * `icon` is the brand's own icon file, relative to the package, when it has one, and `menuBar`
+ * its folder of macOS menu bar images, which replace upstream's under the same names.
  */
 export function brandDesktopPackage<T extends DesktopPackage>(
   pkg: T,
   feed: { owner: string; repo: string } | null = null,
   brand: Brand = BRAND,
   icon: string | null = null,
+  menuBar: string | null = null,
 ): T {
   if (brand.name === UPSTREAM_NAME) return pkg;
   const { publish: _upstreamFeed, ...build } = pkg.build ?? {};
@@ -48,7 +51,22 @@ export function brandDesktopPackage<T extends DesktopPackage>(
         : {}),
       ...(icon && build.win ? { win: { ...build.win, icon } } : {}),
       ...(icon && build.linux ? { linux: { ...build.linux, icon } } : {}),
+      ...(menuBar && build.extraResources
+        ? { extraResources: withMenuBarArt(build.extraResources, menuBar) }
+        : {}),
       ...(feed ? { publish: [{ provider: "github", ...feed }] } : {}),
     },
   };
+}
+
+/** Copies the app icons without upstream's menu bar images, then the brand's in their place. */
+function withMenuBarArt(resources: unknown[], menuBar: string): unknown[] {
+  return [
+    ...resources.map((entry) =>
+      (entry as { to?: string }).to === "app-icons"
+        ? { ...(entry as object), filter: ["**/*", "!QuickAskTemplate*.png"] }
+        : entry,
+    ),
+    { from: menuBar, to: "app-icons" },
+  ];
 }

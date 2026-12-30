@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   billingConfiguration,
   byokTierSold,
+  computerHourPriceMicros,
+  minuteKindHourMicros,
   requireBillingConfiguration,
 } from "./billing-configuration.js";
 
@@ -54,6 +56,19 @@ describe("billing configuration", () => {
     expect(() => start(3, "1")).not.toThrow();
     expect(() => start(1, "2")).not.toThrow();
     expect(() => start(3, "2")).toThrow("multiple 1 beside COST_MARKUP");
+  });
+
+  // Modified by Agental: time is held at its hourly price, so that price carries the markup.
+  it("prices an hour of computer, meeting and call time at COST_MARKUP", () => {
+    const prices = () => [
+      computerHourPriceMicros("standard"),
+      computerHourPriceMicros("xlarge"),
+      minuteKindHourMicros("telephony", 0.01),
+    ];
+    const atCost = prices();
+    expect(atCost.every((price) => price! > 0)).toBe(true);
+    vi.stubEnv("COST_MARKUP", "2");
+    expect(prices()).toEqual(atCost.map((price) => price! * 2));
   });
 
   // Modified by Agental: a brand with one own-key plan sells no other tier.

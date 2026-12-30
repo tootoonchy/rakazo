@@ -22,9 +22,8 @@ import { skillsRpc } from "../skills/skills-rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
 
-export const appContract = {
+const productContract = {
   ...accountRpc,
-  ...billingRpc,
   ...spacesRpc,
   ...serverRpc,
   ...browserSyncRpc,
@@ -41,6 +40,13 @@ export const appContract = {
   ...skillsRpc,
   ...integrationsRpc,
   ...runsRpc,
+};
+
+// Modified by Agental: named in two parts, because with the white-label's billing fields one
+// inferred type is longer than the compiler writes out.
+export const appContract: typeof productContract & typeof billingRpc = {
+  ...productContract,
+  ...billingRpc,
 };
 
 export type AppContract = typeof appContract;

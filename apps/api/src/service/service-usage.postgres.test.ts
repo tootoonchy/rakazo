@@ -2,10 +2,11 @@
 import type { PrismaClient } from "@rakazo/db";
 import {
   asSystem,
-  chargeComputerRun,
   createDb,
   creditAccount,
   reconcileCreditPurchase,
+  reserveCredits,
+  settleCredits,
 } from "@rakazo/db";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -43,7 +44,6 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
 
   afterAll(async () => {
     if (!system) return;
-    await system.computerRun.deleteMany({ where: { spaceId: id } });
     await system.organization.deleteMany({ where: { id } });
     await close();
   });
@@ -51,15 +51,19 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
   it("reports computer time beside the model calls: its real cost and the credits taken for it", async () => {
     vi.stubEnv("COST_MARKUP", "2");
     await reconcileCreditPurchase(prisma, id, { id: `${id}-paid`, amountCents: 1000 });
-    // Credit entries are dated when their time was taken, and the purchase is dated now, so the
-    // run starts at the beginning of this month and the report is for this month.
     const month = new Date().toISOString().slice(0, 7);
-    const startedAt = new Date(`${month}-01T00:00:00.000Z`);
-    const run = await system.computerRun.create({
-      data: { computerId: id, spaceId: id, kind: "fake", startedAt, creditRateMicros: 200_000 },
+    // Ninety minutes at $0.20 an hour: $0.30 of real cost, held and taken at its price of $0.60.
+    const settled = async (kind: "computer" | "telephony", priceUsd: number) =>
+      settleCredits(prisma, await reserveCredits(prisma, kind, id, priceUsd), priceUsd);
+    await settled("computer", 0.6);
+    await settled("telephony", 0.1);
+    // Computer time taken before v0.48.0 recorded its real cost, which is reported as it was.
+    const before = await reserveCredits(prisma, "computer", id, 0.2, { provider: "computers" });
+    await settleCredits(prisma, before, 0.2);
+    await system.billingEntry.update({
+      where: { id: before },
+      data: { usage: { costUsd: 0.05 } },
     });
-    // Ninety minutes at $0.20 an hour: $0.30 of real cost, $0.60 of credits.
-    await chargeComputerRun(prisma, run.id, new Date(startedAt.getTime() + 90 * 60_000));
     const response = await app.request(`${SERVICE_API_PATH}/usage?month=${month}`, {
       headers: { authorization: `Bearer ${secret}` },
     });
@@ -70,9 +74,9 @@ dbTests("service API: the usage report (PostgreSQL)", () => {
       name: "Kettle",
       cost_usd: 0,
       charged_usd: 0,
-      computer_cost_usd: expect.closeTo(0.3, 9),
-      computer_charged_usd: expect.closeTo(0.6, 9),
-      services_charged_usd: 0,
+      computer_cost_usd: expect.closeTo(0.35, 9),
+      computer_charged_usd: expect.closeTo(0.8, 9),
+      services_charged_usd: expect.closeTo(0.1, 9),
       credits_granted_usd: 10,
     });
   });
