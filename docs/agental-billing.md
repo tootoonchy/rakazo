@@ -8,11 +8,11 @@ how that is set, what a person pays and gets, and what is still missing.
 
 The hosted deployment sets `COST_MARKUP=2` and `MONTHLY_PLATFORM_FEE_CENTS=5000`.
 
-| Payment                | Credits granted                                            | How credits are spent                                                                            |
-| ---------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Operator, $200 a month | $150 (15,000 credits): the $50 platform fee is not credits | Model calls, and computer time when `COMPUTER_USAGE_BILLING=credits`, take twice their real cost |
-| Top-up, any amount     | All of it: a top-up carries no fee                         | The same, at twice real cost                                                                     |
-| Own Key, $99 a month   | None: calls on the person's own key are not charged        | Computer time comes from the plan's allowance                                                    |
+| Payment                | Credits granted                                            | How credits are spent                                                                                                         |
+| ---------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Operator, $200 a month | $150 (15,000 credits): the $50 platform fee is not credits | Everything the deployment pays for (model calls, computer time, meetings, calls, web search, media) takes twice its real cost |
+| Top-up, any amount     | All of it: a top-up carries no fee                         | The same, at twice real cost                                                                                                  |
+| Own Key, $99 a month   | None: calls on the person's own key are not charged        | Computer time comes from the plan's included credits, see below                                                               |
 
 The plan page says this as it is: with a fee, the Credits plan reads "Includes $150 of model
 credits." instead of "All $200 goes to model usage.", and "Models at provider cost" is shown only
@@ -21,12 +21,11 @@ shows upstream's copy.
 
 ## Built
 
-| Setting                      | Effect                                                                                                                                                                                                                                                   | Unset                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `COST_MARKUP`                | Credits taken per dollar of real cost, on the deployment's own key. `2` takes two dollars of credits for each dollar the provider reports. Applied when credits are held before a call and when the call is settled, so a hold always covers the charge. | `1`: at cost, as upstream                                   |
-| `MONTHLY_PLATFORM_FEE_CENTS` | The part of each monthly plan payment that is the deployment's fee, not credits. `5000` turns a $200 monthly payment into $150 of credits. A monthly amount the fee uses up ($50 or less here) is not sold. A one-time top-up carries no fee.            | `0`: every cent is credits                                  |
-| `DAILY_CREDIT_CAP_CENTS`     | The most credits one organization's work may take in a UTC day, whatever its balance. `2000` stops new work after $20 of credits in a day. Open holds count, so work in flight cannot overshoot it.                                                      | No daily cap, as upstream                                   |
-| `COMPUTER_USAGE_BILLING`     | What pays for computer time. `credits` takes the time of organizations that run on credits from those credits, at the real hourly cost times `COST_MARKUP`. Organizations on their own key keep their plan's allowance.                                  | `allowance`: every plan includes computer time, as upstream |
+| Setting                      | Effect                                                                                                                                                                                                                                                   | Unset                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `COST_MARKUP`                | Credits taken per dollar of real cost, on the deployment's own key. `2` takes two dollars of credits for each dollar the provider reports. Applied when credits are held before a call and when the call is settled, so a hold always covers the charge. | `1`: at cost, as upstream  |
+| `MONTHLY_PLATFORM_FEE_CENTS` | The part of each monthly plan payment that is the deployment's fee, not credits. `5000` turns a $200 monthly payment into $150 of credits. A monthly amount the fee uses up ($50 or less here) is not sold. A one-time top-up carries no fee.            | `0`: every cent is credits |
+| `DAILY_CREDIT_CAP_CENTS`     | The most credits one organization's work may take in a UTC day, whatever its balance. `2000` stops new work after $20 of credits in a day. Open holds count, so work in flight cannot overshoot it.                                                      | No daily cap, as upstream  |
 
 - **A client can have its own daily cap.** `POST /api/v1/service/credits` with `daily_cap_cents`
   sets it for one Space's organization; `null` returns it to `DAILY_CREDIT_CAP_CENTS`. The change
@@ -70,17 +69,16 @@ shows upstream's copy.
   project: real cost, credits taken, and credits granted from payments that month. Computer time
   is reported beside the model calls (`computer_cost_usd`, `computer_charged_usd`), and so is
   what paid services, speech, images and video took (`services_charged_usd`).
-- **Computer time from credits.** With `COMPUTER_USAGE_BILLING=credits`, a run that starts for
-  an organization on credits carries its hourly rate (upstream's rates: $0.05, $0.10 or $0.20
-  an hour by size, $0.20 for a provider that does not report a size). Its time is taken at each
-  idle check and when it ends, each stretch once, through the same ledger as model calls: the
-  daily cap counts it and the audit journal records it. A computer in constant use is checked
-  when it reaches its running limit (two hours unless `COMPUTER_MAX_ACTIVE_MS` says otherwise),
-  so one charge can cover that long. With nothing left, or at the day's cap,
-  a computer does not start and a running one is saved and stopped. The stretch that used up
-  the last credits is still taken in full, so the balance can end below zero by that much. Time
-  that could not be taken at all is written to the journal as `computer_time_unpaid`. A computer
-  already running when the setting is turned on is charged from then on, not for before.
+- **Computer time, meetings and calls from credits.** Since upstream 0.48 these are held on the
+  credit ledger a stretch at a time and charged for their exact duration, for every plan. The
+  prices per hour or minute in `BILLING_CONFIGURATION` are the real cost, and the customer pays
+  them at `COST_MARKUP`: a computer costs $0.10, $0.20 or $0.40 an hour by size. The markup is in
+  the hourly price itself, so the hours a person is shown and the credits held agree, and it is
+  not added again when the time is charged. The daily cap counts this time and stops it like
+  anything else. Web search on the deployment's key is held and charged at `COST_MARKUP` too.
+- **Removed in 0.48.** `COMPUTER_USAGE_BILLING` did this for organizations on credits before
+  upstream had it, and is no longer read. A computer already running at that deploy is charged
+  from the new release's first look at it.
 - **Paid services follow the markup.** Services a bot pays for are charged at `COST_MARKUP`
   when it is set, instead of their own fixed markup. Connector calls that cost nothing are not
   charged.
@@ -100,20 +98,27 @@ Since upstream 0.47 the plans' prices and what each includes come from `BILLING_
 (see `docs/self-host-billing.md#billing-configuration`), not from the code. The API and the workers
 refuse to start without it once billing is configured. Both need the same value.
 
-- `COST_MARKUP` stays the one markup here. Beside it, `model`, `speech`, `image` and `video` must have
-  a `multiple` of 1: the server refuses to start on anything else, because the two would multiply.
-- Only `standard` is sold, as Own Key: 9900 cents a month, 99000 a year, `computerSize` `xlarge` and
-  `computerAllowanceCents` 4000. Its `legacyPriceCents` are the same two prices, which is what keeps
-  an own-key plan from being granted credits every month.
+- `COST_MARKUP` stays the one markup here. Beside it, `model`, `speech`, `image`, `video`,
+  `web_search`, and `meeting` and `telephony` when priced by multiple, must have a `multiple` of 1:
+  the server refuses to start on anything else, because the two would multiply.
+- `kinds.computer.unitPricesUsd` must hold `standard-hour`, `large-hour` and `xlarge-hour`, at the
+  real cost. The server refuses to start without them.
+- `allowances` and each plan's `computerAllowanceCents` are accepted and ignored since 0.48. What a
+  plan includes is `includedCreditCents`, and `limits` caps how much of it each kind may take.
+- Only `standard` is sold, as Own Key: 9900 cents a month, 99000 a year, `computerSize` `xlarge`. While its
+  `legacyPriceCents` are the same two prices it is granted no credits, so it includes no computer
+  time either. To include $40 of computer time at cost again, set `legacyPriceCents` to null,
+  `includedCreditCents` to 8000 (time is charged at twice its cost), and `limits` to 8000 for
+  `computer` and 0 for every other kind, so the included credits pay for nothing else.
 - `pro`, `max` and `ultra` must be present for the file to be valid. This brand never offers them.
 
 ## The two plans, and how far configuration gets
 
-| Plan                   | Wanted                                                                         | Today                                                                                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                            |
-| Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyAndCredits` in the brand config), in place of upstream's tiers: $99 a month with $40 of computer time. Calls on the person's key are not charged. |
-| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                            |
+| Plan                   | Wanted                                                                         | Today                                                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Operator, $200 a month | $50 fee and 15,000 credits (1 credit = $0.01, so $150) on the deployment's key | The $200 monthly credit plan with `MONTHLY_PLATFORM_FEE_CENTS=5000` grants $150 of credits, spent at `COST_MARKUP`. The balance is shown in dollars, not in credits.                                                                       |
+| Own key, $99 a month   | The person's own key; only computer minutes metered                            | The one own-key plan this brand sells (`ownKeyAndCredits` in the brand config), in place of upstream's tiers: $99 a month. Its computer time depends on the plan's included credits, see above. Calls on the person's key are not charged. |
+| Yearly                 | 10 times the monthly price                                                     | Own key: $990 a year. Credit plans are monthly only.                                                                                                                                                                                       |
 
 ## Creating the plans in Stripe
 
@@ -151,10 +156,9 @@ split for whoever reads the dashboard.
 
 - **No yearly Operator plan.** Credit plans are monthly only, so the Operator's yearly price
   exists in Stripe but is not sold.
-- **Computer rates are upstream's constants**, not what the computer provider really bills.
-  They are the cost that `COST_MARKUP` multiplies, so check them against the provider's invoice.
-- **Own-key computer time past the allowance** is refused, not charged: only organizations on
-  credits have their computer time taken from credits.
+- **Computer rates are set by hand** in `BILLING_CONFIGURATION`, not read from what the computer
+  provider really bills. They are the cost that `COST_MARKUP` multiplies, so check them against
+  the provider's invoice.
 - **A credit is shown in dollars.** The app shows balances, alerts and the plan page in
   dollars ($150), not in credits (15,000). The project hub shows both.
 

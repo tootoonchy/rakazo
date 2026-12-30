@@ -262,3 +262,29 @@ print(json.dumps(items))
     expect(browserRunRequiresApproval(code)).toBe(true);
   });
 });
+
+// Modified by Agental: none of these holds a plain command, yet each runs one or writes a file.
+describe("scripts without a command segment", () => {
+  it.each([
+    "((a[$(rm x)]=1))",
+    "[[ 'a[$(rm x)]' -eq 0 ]]",
+    "> notes.txt",
+    "> $(rm x)",
+    "for i in $(rm x); do ((1)); done",
+    "case $(rm x) in *) ;; esac",
+    "f() { ((1)); }",
+  ])("asks before running: %s", (command) => {
+    expect(classifyShellCommand(command)).toMatchObject({
+      tier: "consequential",
+      allowsStandingCommandRule: false,
+    });
+  });
+
+  it("matches rules for a command hidden in arithmetic", () => {
+    expect(classifyShellCommand("((a[$(rm x)]=1))").commandKeys).toContain("rm");
+  });
+
+  it("leaves a comment ungated", () => {
+    expect(classifyShellCommand("# nothing to run").tier).toBe("safe");
+  });
+});
