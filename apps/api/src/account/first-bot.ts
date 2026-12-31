@@ -3,6 +3,7 @@ import type { ProductAnalytics } from "@rakazo/adapter-kit";
 import type { Actor, Bot } from "@rakazo/contracts";
 import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
 import { BRAND } from "@rakazo/contracts/brand";
+import { HUMANIC_CHIEF } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, personalOrganizationSlug, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -18,15 +19,17 @@ function rakazoId(actor: Actor) {
 function rakazoInput(actor: Actor) {
   return {
     id: rakazoId(actor),
-    // Modified by Agental: the first bot carries the brand's name.
-    name: BRAND.name,
-    description: "",
-    instructions: "",
+    // Modified by Agental: the first bot carries the brand's name; on Humanic it leads the team.
+    ...(BRAND.bots === "humanic"
+      ? { name: "Chief", ...HUMANIC_CHIEF }
+      : { name: BRAND.name, description: "", instructions: "" }),
     notifyOnFinish: true,
     dailyCheckIns: false,
     computerMode: "dedicated",
     conversationMode: "private",
-    color: BOT_COLOR_LIST.find((color) => color.id === "orange")!.hex,
+    color: BOT_COLOR_LIST.find(
+      (color) => color.id === (BRAND.bots === "humanic" ? "gray" : "orange"),
+    )!.hex,
     spawnKey: FIRST_BOT_SPAWN_KEY,
   } as const;
 }
@@ -57,6 +60,8 @@ export type FirstBotDeps = {
   introduce: (actor: Actor, bot: Bot) => Promise<void>;
   /** Posts the focus choice while the thread is still idle and no intro run asks instead. */
   promptFocus: (actor: Actor, botId: string) => Promise<void>;
+  /** Makes the brand's other starting bots, when it has them. Nothing runs until the person asks. */
+  createTeam?: (actor: Actor) => Promise<void>;
 };
 
 /** Welcome a new account once. Existing accounts get Rakazo through space navigation. */
@@ -104,6 +109,8 @@ async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string 
     { name: "primary_bot_created" },
     { id: bot.id, at: new Date() },
   );
+  // The team first, so the first bot's greeting is the newest chat. A bot that fails is still in Templates.
+  if (deps.createTeam) await bestEffort("starting team", deps.createTeam(actor));
   // Each runs at most once per thread, and in this order: the focus card waits for an intro run
   // that is already committed, so a concurrent call cannot leave both openers. A bot that is
   // only found is left as it is, since whoever created it greets it.

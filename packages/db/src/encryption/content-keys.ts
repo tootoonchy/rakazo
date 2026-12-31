@@ -172,6 +172,7 @@ export type SpaceSource =
   | "memory_suggestions"
   | "bot_email_messages"
   | "meeting_sessions"
+  | "approved_excerpts"
   | "phone_calls"
   | "native_calendar_requests"
   | "page_reader_states"
@@ -213,6 +214,7 @@ export const ROW_OWNER: Record<SpaceSource, string> = {
   memory_suggestions: "botId",
   bot_email_messages: "botId",
   meeting_sessions: "userId",
+  approved_excerpts: "userId",
   phone_calls: "userId",
   native_calendar_requests: "userId",
   page_reader_states: "userId",
@@ -247,6 +249,7 @@ const ROW_CONTEXT: Record<SpaceSource, string> = {
   memory_suggestions: `SELECT "spaceId", "botId" AS owner FROM memory_suggestions WHERE id = $1`,
   native_calendar_requests: `SELECT "spaceId", "userId" AS owner FROM native_calendar_requests WHERE id = $1`,
   meeting_sessions: `SELECT "spaceId", "userId" AS owner FROM meeting_sessions WHERE id = $1`,
+  approved_excerpts: `SELECT "spaceId", "userId" AS owner FROM approved_excerpts WHERE id = $1`,
   phone_calls: `SELECT "spaceId", "userId" AS owner FROM phone_calls WHERE id = $1`,
   bot_email_messages: `SELECT "spaceId", "botId" AS owner FROM bot_email_messages WHERE id = $1`,
   page_reader_states: `SELECT "spaceId", "userId" AS owner FROM page_reader_states WHERE id = $1`,

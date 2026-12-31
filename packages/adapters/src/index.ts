@@ -152,6 +152,7 @@ export * from "./media/media-model-choices.js";
 export { imageConnectionProvider } from "./media/media-sources.js";
 export * from "./media/media-usage.js";
 export * from "./media/media-video-poll.js";
+export * from "./meetings/approved-excerpts.js";
 export * from "./meetings/calendar/calendar-accounts.js";
 export * from "./meetings/calendar/calendar-notifications.js";
 export * from "./meetings/calendar/calendar-service.js";

@@ -13,7 +13,7 @@ describe("GroupAvatar", () => {
     expect(html).toContain("rakazo-organic-avatar");
   });
 
-  it("renders 2 overlapping bot avatars for 2 members", () => {
+  it("renders 2 bot tiles for 2 members", () => {
     const html = renderToString(
       <GroupAvatar
         members={[
@@ -54,7 +54,7 @@ describe("GroupAvatar", () => {
     expect(count).toBe(3);
   });
 
-  it("renders 2 mini avatars + overflow count for 4+ members", () => {
+  it("renders 3 tiles + overflow count for 5+ members", () => {
     const html = renderToString(
       <GroupAvatar
         members={[
@@ -62,6 +62,7 @@ describe("GroupAvatar", () => {
           { name: "Elon", color: "#06B6D4" },
           { name: "Penny", color: "#EC4899" },
           { name: "Harry", color: "#10B981" },
+          { name: "Mia", color: "#F97316" },
         ]}
       />,
     );

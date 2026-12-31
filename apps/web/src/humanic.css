@@ -1,0 +1,144 @@
+/*
+ * The Humanic look: matte black, white and gray, Inter Tight headings, square corners, hairlines
+ * instead of boxes, no shadows or blur, and light only. Loaded last and outside any layer, so it
+ * settles the shared pieces every page uses. Page layouts are changed in their own components.
+ */
+@font-face {
+  font-family: "Inter Tight";
+  src: url("./inter-tight.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"],
+[data-theme="dark"] {
+  --font-heading: "Inter Tight", Inter, sans-serif;
+  --secondary: rgb(237 237 235);
+  --secondary-foreground: rgb(22 22 21);
+  --accent: rgb(245 245 244);
+  --accent-foreground: rgb(22 22 21);
+  --sidebar-accent: rgb(237 237 235);
+  --sidebar-accent-foreground: rgb(22 22 21);
+  --faint-foreground: rgb(116 116 111);
+  --unread: rgb(44 44 43);
+  --status-working: rgb(87 87 83);
+  --success: rgb(62 107 82);
+  --warning: rgb(138 98 40);
+  --destructive: rgb(150 52 44);
+  --destructive-fill: rgb(150 52 44);
+  --overlay: rgb(22 22 21 / 0.32);
+  --chat-top-clearance: 5rem;
+}
+
+/* Type: small and detailed. */
+h1,
+h2,
+h3,
+h4,
+[data-slot="section-heading"],
+[data-slot="dialog-title"],
+.text-heading1,
+.text-heading2,
+.text-heading3 {
+  font-family: var(--font-heading);
+}
+/* Small labels stay in the text face. */
+.text-label,
+.text-caption {
+  font-family: var(--font-sans);
+}
+.text-heading1 {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+}
+.text-body-lg {
+  line-height: 1.375rem;
+}
+
+/* Corners are square. Only small status dots, switches' thumbs and spinners keep their shape. */
+.rounded-full:not(.size-1, .size-1\.5, .size-2, .size-2\.5, .w-2, .animate-spin),
+[data-slot="button"],
+[data-slot="badge"],
+[data-slot="checkbox"],
+[data-slot="switch"],
+[data-slot="switch-thumb"] {
+  border-radius: 0;
+}
+
+/* Humanic's mark: the one place its red is used. */
+.brand-dot {
+  border-radius: 9999px;
+  background: #aa0c12;
+}
+
+/* The thumb sits inside the track with an even gap. */
+[data-slot="switch"] {
+  --gap: 2px;
+}
+[data-slot="switch"] [data-slot="switch-thumb"] {
+  height: calc(100% - 2 * var(--gap));
+  width: auto;
+  aspect-ratio: 1;
+  margin: var(--gap);
+  translate: 0;
+  transition: translate 150ms;
+}
+[data-slot="switch"][data-size="default"] [data-slot="switch-thumb"][data-checked] {
+  translate: 14px;
+}
+[data-slot="switch"][data-size="sm"] [data-slot="switch-thumb"][data-checked] {
+  translate: 10px;
+}
+
+/* Sign-in fields and its one main button are 40px, 44px on phones. */
+[data-rakazo-surface="auth"] .h-12 {
+  height: 2.75rem;
+}
+@media (min-width: 48rem) {
+  [data-rakazo-surface="auth"] .h-12 {
+    height: 2.5rem;
+  }
+}
+
+/* Floating controls sit flat on the page. */
+.glass {
+  background-color: var(--background);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.header-fade {
+  display: none;
+}
+[data-slot$="overlay"],
+[class*="backdrop-blur"] {
+  backdrop-filter: none;
+}
+[data-slot="dialog-content"] {
+  box-shadow: none;
+}
+[data-slot="card"],
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"] {
+  box-shadow: none;
+}
+
+/* A bot's face is flat inside its tile. */
+.rakazo-bot-tile .rakazo-mascot-avatar-body {
+  filter: none;
+}
+.rakazo-bot-tile .rakazo-mascot-avatar-eyes {
+  fill: currentColor;
+}
+
+/* Flat: hairlines separate things, not shadows. Focus rings use another variable and stay. */
+*,
+::before,
+::after {
+  --tw-shadow: 0 0 #0000;
+}
+[data-slot="button"]:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}

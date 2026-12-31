@@ -36,7 +36,7 @@ describe("BotAvatar", () => {
   it("sizes the shape with an inline style so icon sizing in a button cannot shrink it", () => {
     const html = renderToString(<BotAvatar color="#8B5CF6::shape_0" size={26} />);
     const shape = html.match(/<svg[^>]*rakazo-shape-avatar[^>]*>/)?.[0];
-    expect(shape).toMatch(/style="[^"]*width:26px;height:26px/);
+    expect(shape).toMatch(/style="[^"]*width:19px;height:19px/);
   });
 
   it.each([...WORKING_RUN_STATUSES])("marks run status %s as working", (status) => {
@@ -195,11 +195,11 @@ describe("BotAvatar", () => {
     expect(html).not.toContain("rakazo-bot-avatar-visor");
   });
 
-  it("fills the organic body with the resolved palette hex when the custom color is invalid", () => {
+  it("colors the tile with the resolved palette hex when the custom color is invalid", () => {
     const fallback = resolvePersonaColorDef("maya", "#zzzzzz");
     const html = renderToString(<BotAvatar color="#zzzzzz" identity="maya" />);
     expect(html).toContain("rakazo-organic-avatar");
-    expect(html).toContain(`fill="${fallback.hex}"`);
+    expect(html).toContain(`data-color="${fallback.hex}"`);
     expect(html).not.toContain("#zzzzzz");
   });
 });

@@ -37,6 +37,7 @@ model User {
   oauthAccessTokens OauthAccessToken[]
   oauthConsents OauthConsent[]
   meetingSessions MeetingSession[]
+  approvedExcerpts ApprovedExcerpt[]
   nativeCalendarRequests NativeCalendarRequest[]
   aiDataDecisions AiDataDecision[]
   pages          Page[]
@@ -1010,6 +1011,7 @@ model Member {
 
 model Space {
   meetingSessions MeetingSession[]
+  approvedExcerpts ApprovedExcerpt[]
   meetingAllowanceUses MeetingAllowanceUse[]
   aiDataDecisions AiDataDecision[]
   id                          String                       @id
@@ -4060,6 +4062,7 @@ model MeetingSession {
   attendees    String?   @db.Text
   shareTranscript Boolean @default(false)
   sharedArtifact Artifact?
+  approvedExcerpts ApprovedExcerpt[]
   error        String?
   requestedAt  DateTime?
   receivedAt   DateTime?
@@ -4074,6 +4077,30 @@ model MeetingSession {
   @@unique([provider, externalId])
   @@index([spaceId, scheduledFor])
   @@map("meeting_sessions")
+}
+
+/// Modified by Agental: a piece of a meeting its owner said Humanic may use, word for word. Only
+/// these rows leave the Space, through the service API. Withdrawing one, or deleting its
+/// transcript, deletes the row.
+model ApprovedExcerpt {
+  id               String         @id @default(cuid())
+  spaceId          String
+  space            Space          @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meetingSessionId String
+  meetingSession   MeetingSession @relation(fields: [meetingSessionId], references: [id], onDelete: Cascade)
+  /// Which turn of the transcript it is from.
+  turn             Int
+  startMs          Int
+  speaker          String         @db.Text
+  text             String         @db.Text
+  createdAt        DateTime       @default(now())
+
+  @@unique([meetingSessionId, turn])
+  @@index([spaceId, id])
+  @@index([userId])
+  @@map("approved_excerpts")
 }
 
 /// A phone number the deployment bought for one user's outgoing calls, on first approved call.

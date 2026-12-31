@@ -93,7 +93,12 @@ export const meetingsRpc = {
     ),
     join: oc
       .input(
-        bot.extend({ url: z.string().min(1).max(2048), shareTranscript: z.boolean().optional() }),
+        bot.extend({
+          url: z.string().min(1).max(2048),
+          shareTranscript: z.boolean().optional(),
+          /** Humanic only sends a bot once the member says everyone knows and agreed. */
+          everyoneAgreed: z.boolean().optional(),
+        }),
       )
       .output(z.void()),
     leave: oc.input(session).output(z.void()),

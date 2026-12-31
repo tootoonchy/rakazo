@@ -695,9 +695,9 @@ export function BotSettings({
         </PanelHeader>
         <div
           data-testid="bot-profile-header"
-          className="flex flex-col items-center pb-5 text-center"
+          className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-4 border-b border-border pb-5"
         >
-          <div className="flex justify-center pb-4">
+          <div>
             <AvatarStudioPopover
               isPrimary={bot.isPrimary}
               value={color}
@@ -723,7 +723,7 @@ export function BotSettings({
             editLabel={t`Edit name`}
             value={name}
             maxLength={BOT_NAME_MAX_LENGTH}
-            className="text-heading2 font-semibold"
+            className="-mx-2 justify-self-start text-start text-heading2 font-semibold"
             disabled={!canEdit}
             onCommit={(value) => {
               if (!value.trim()) return;
@@ -732,7 +732,7 @@ export function BotSettings({
             }}
           />
           {email && (email.address || claimingEmail) ? (
-            <div data-testid="bot-email" className="mt-2 w-full max-w-sm text-left">
+            <div data-testid="bot-email" className="col-span-2 mt-3 w-full text-start">
               <BotEmailAddressField
                 bot={{ id: bot.id, name }}
                 domain={email.domain}
@@ -748,7 +748,7 @@ export function BotSettings({
             </div>
           ) : null}
         </div>
-        <div className="space-y-6">
+        <div className="space-y-6 pt-5">
           {computer ? (
             <PanelSection label={<Trans>Computer</Trans>}>{computer}</PanelSection>
           ) : null}

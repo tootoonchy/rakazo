@@ -8,11 +8,11 @@ import type {
 } from "@rakazo/contracts";
 import { isBotTemplateChanged } from "@rakazo/contracts";
 import {
-  agentalBotAvatar,
   botTemplateApps,
   botTemplateInstructionsText,
   botTemplateSkillText,
   formatCron,
+  templateBotAvatar,
 } from "@rakazo/core";
 import { botTemplateCopy } from "@rakazo/i18n/bot-template-copy";
 import { cronLabels } from "@rakazo/i18n/cron";
@@ -38,6 +38,7 @@ import { errorDetails } from "../../lib/query/user-error";
 import { ErrorNotice } from "../ErrorNotice";
 import { PluginLogo, ROW_HOVER } from "../integrations/plugin-marketplace";
 import { OverlayDialog } from "../OverlayDialog";
+import { TemplateFace } from "./template-face";
 
 const ICONS: Record<string, LucideIcon> = {
   "morning-briefing": Sun,
@@ -47,19 +48,8 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {
-  // Modified by Agental: Agental Bots show the avatar the bot starts as, bobbing gently.
-  const avatar = agentalBotAvatar(id);
-  if (avatar)
-    return (
-      <img
-        alt=""
-        aria-hidden
-        src={avatar.color}
-        width={large ? 72 : 56}
-        height={large ? 72 : 56}
-        className="shrink-0 motion-safe:animate-[agental-bot-bob_3.2s_ease-in-out_infinite]"
-      />
-    );
+  // Modified by Agental: Agental Bots show the face the bot starts with.
+  if (templateBotAvatar(id)) return <TemplateFace id={id} size={large ? 76 : 48} />;
   const Icon = ICONS[id] ?? LayoutTemplate;
   return (
     <span
@@ -135,7 +125,7 @@ export function BotTemplatesDialog({
     const builtIn = templates.data.filter((template) => !template.community);
     const shared = templates.data.filter((template) => template.community);
     const grid = (list: BotTemplateListing[], group: string) => (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         {list.map((template, index) => {
           const { name, summary, sample } = botTemplateCopy(template, i18n);
           const titleId = `${cardId}-${group}-${index}-title`;
@@ -148,7 +138,7 @@ export function BotTemplatesDialog({
               aria-labelledby={titleId}
               aria-describedby={summaryId}
               onClick={() => setOpenId(template.id)}
-              className={`flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 p-4 text-start focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${ROW_HOVER}`}
+              className={`flex min-w-0 flex-col gap-3 border-t border-border py-4 text-start focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${ROW_HOVER}`}
             >
               <span className="flex min-w-0 items-center gap-3">
                 <TemplateIcon id={template.id} />
@@ -169,7 +159,7 @@ export function BotTemplatesDialog({
               </span>
               {/* A glimpse of the example; the template's page shows all of it. */}
               {sample ? (
-                <span className="block h-40 overflow-hidden rounded-xl border border-border/60 bg-background px-3.5 py-2.5 text-body-sm mask-b-from-60%">
+                <span className="block h-32 overflow-hidden ps-15 text-body-sm mask-b-from-60%">
                   <TemplateMarkdown text={sample} />
                 </span>
               ) : null}

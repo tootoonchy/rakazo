@@ -37,7 +37,7 @@ export function SettingsGroup({
           {action}
         </div>
       ) : null}
-      <List className="divide-y divide-border rounded-xl border border-border">{children}</List>
+      <List className="divide-y divide-border border-y border-border">{children}</List>
     </section>
   );
 }
@@ -80,7 +80,7 @@ export function SettingsRow({
   children?: ReactNode;
 }) {
   return (
-    <div data-slot="settings-row" className="px-4 py-3">
+    <div data-slot="settings-row" className="py-3">
       <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-32">
           {labelFor ? (

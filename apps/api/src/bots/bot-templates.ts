@@ -15,15 +15,17 @@ import {
   SHARED_BOT_TEMPLATE_PREFIX,
 } from "@rakazo/contracts";
 import {
-  agentalBotAvatar,
   appConnectCard,
   BOT_TEMPLATES,
   botTemplateApps,
   buildSkillMd,
   findBotTemplate,
+  oppositeSideTemplate,
   renameSkillMd,
+  templateBotAvatar,
 } from "@rakazo/core";
 import { availableInSpace, Prisma, runAsSystemInTransaction } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 // Modified by Agental: an Agental Bot gets its project's tools, like the starter bots.
 import { linkProjectTools } from "../service/project-tools.js";
 import type { AgentImportServices, Built } from "./agent-import.js";
@@ -161,7 +163,7 @@ export async function createBotFromTemplate<PreparedKey>(
     name: input.name ?? template.name,
     description: template.description,
     // Modified by Agental: Agental Bots start as their role's avatar.
-    ...agentalBotAvatar(template.id),
+    ...templateBotAvatar(template.id),
     selection: {
       instructions: ["instructions"],
       memory: [],
@@ -222,6 +224,7 @@ export async function createBotFromTemplate<PreparedKey>(
     // An archived bot no longer counts as the template's bot: its record makes way for the new
     // one, in the same transaction, so a failed create leaves the archived bot's record in place.
     beforeWrite: async (tx) => {
+      await assertOneSide(tx, actor, template.id);
       if (template.id.startsWith(SHARED_BOT_TEMPLATE_PREFIX)) {
         const stillListed = await runAsSystemInTransaction(
           tx,
@@ -284,6 +287,51 @@ export async function createBotFromTemplate<PreparedKey>(
     await linkProjectTools(services.prisma, actor.spaceId, made.bot.id);
   }
   return made;
+}
+
+/**
+ * Modified by Agental: a brand and an expert never work in one organization, where they could read
+ * each other's notes. An archived bot still counts, because what it learned stays in memory.
+ */
+async function assertOneSide(tx: Prisma.TransactionClient, actor: Actor, templateId: string) {
+  const opposite = oppositeSideTemplate(templateId);
+  if (!opposite) return;
+  const taken = await runAsSystemInTransaction(tx, "check the other interview side", async () => {
+    const { organizationId } = await tx.space.findUniqueOrThrow({
+      where: { id: actor.spaceId },
+      select: { organizationId: true },
+    });
+    // One at a time, so two creates can't each miss the other.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`interview-side:${organizationId}`}, 0))`;
+    return tx.agentImport.findFirst({
+      where: { importKey: importKey(opposite), space: { organizationId } },
+      select: { id: true },
+    });
+  });
+  if (taken)
+    throw new ORPCError("CONFLICT", {
+      message:
+        "This account already works for the other side of an interview. Use a separate account.",
+    });
+}
+
+/**
+ * One bot from every template this brand has, for a new account, except the interview sides. They
+ * start inert, like any bot made from a template, and without app cards: Chief already asks which
+ * apps to connect.
+ */
+export async function createTemplateTeam<PreparedKey>(
+  services: AgentImportServices<PreparedKey>,
+  actor: Actor,
+): Promise<void> {
+  // One at a time: the chat list keeps the order they are made in.
+  for (const { id, name, version } of BOT_TEMPLATES) {
+    if (oppositeSideTemplate(id)) continue;
+    await bestEffort(
+      `starting bot ${name}`,
+      createBotFromTemplate(services, async () => [], actor, { templateId: id, version }),
+    );
+  }
 }
 
 function escapeRegExp(value: string): string {

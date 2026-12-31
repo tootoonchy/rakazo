@@ -36,6 +36,10 @@ export type Brand = {
   themed: boolean;
   /** Folder under the web app's public files holding this brand's icons ("" keeps upstream's). */
   iconPath: string;
+  /** The mark beside the name: Agental's ink square or Humanic's red dot. */
+  mark: "square" | "dot";
+  /** Which ready-made bots it offers; "humanic" also gives a new account the whole team. */
+  bots: "agental" | "humanic";
   /** Prompts that ask people to star or support the upstream project. */
   upstreamPromos: boolean;
   /** Where the code this product is built from lives, for the open-source credits. */
@@ -75,6 +79,8 @@ const UPSTREAM: Brand = {
   },
   themed: false,
   iconPath: "",
+  mark: "square",
+  bots: "agental",
   upstreamPromos: true,
   source: { name: UPSTREAM_NAME, url: "https://github.com/elie222/rakazo", license: "Apache-2.0" },
   ownKeyPlan: null,
@@ -101,6 +107,8 @@ const AGENTAL: Brand = {
   stores: { ios: "", android: "", androidApk: "" },
   themed: true,
   iconPath: "/brand/agental",
+  mark: "square",
+  bots: "agental",
   upstreamPromos: false,
   source: UPSTREAM.source,
   // $99 a month or ten months a year, with the computer time and size of upstream's $99 tier.
@@ -113,6 +121,31 @@ const AGENTAL: Brand = {
   },
   // The Operator plan is $200 a month, so a first purchase has to reach it.
   firstPurchaseMaxCents: null,
+};
+
+/** Chosen with `RAKAZO_BRAND=humanic`: the same app for Humanic, beside Agental. */
+const HUMANIC: Brand = {
+  ...AGENTAL,
+  name: "Humanic",
+  description: "Your podcast and content team, working from your conversations.",
+  site: "https://www.humanicspace.com",
+  links: {
+    privacy: "https://www.humanicspace.com/privacy",
+    terms: "https://www.humanicspace.com/terms",
+    support: "https://www.humanicspace.com",
+  },
+  appIds: {
+    ios: "com.humanicspace.app",
+    android: "com.humanicspace.app",
+    desktop: "com.humanicspace.desktop",
+    scheme: "humanic",
+  },
+  iconPath: "/brand/humanic",
+  mark: "dot",
+  bots: "humanic",
+  // Humanic's prices are not decided. Until they are, billing offers upstream's plans and limit.
+  ownKeyPlan: null,
+  firstPurchaseMaxCents: UPSTREAM.firstPurchaseMaxCents,
 };
 
 /** Set by the web build (`define` in apps/web/vite.config.ts); absent everywhere else. */
@@ -167,16 +200,17 @@ function selectedBrand(): Brand {
   const built = typeof __RAKAZO_BRAND__ === "string" ? __RAKAZO_BRAND__ : "";
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
     ?.env;
-  if ((built || env?.RAKAZO_BRAND) === "upstream") return UPSTREAM;
+  const chosen = built || env?.RAKAZO_BRAND;
+  if (chosen === "upstream") return UPSTREAM;
   const mobile = mobileSettings();
   const named = Object.fromEntries(
     Object.keys(mobile).map((name) => [name, env?.[name] ?? mobile[name]]),
   );
-  return { ...AGENTAL, ...brandAddresses(named) };
+  return { ...(chosen === "humanic" ? HUMANIC : AGENTAL), ...brandAddresses(named) };
 }
 
 export const BRAND: Brand = selectedBrand();
-export const BRANDS = { upstream: UPSTREAM, agental: AGENTAL } as const;
+export const BRANDS = { upstream: UPSTREAM, agental: AGENTAL, humanic: HUMANIC } as const;
 
 /**
  * The link schemes the mobile app answers to. The brand's own scheme comes first: it is the one

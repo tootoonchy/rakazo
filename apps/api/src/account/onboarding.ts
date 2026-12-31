@@ -2,6 +2,7 @@ import type { JobPublisher } from "@rakazo/adapter-kit";
 import type { ConnectorRegistry } from "@rakazo/adapters";
 import { isMcpPresetConnected, mcpToolName, wakeRun } from "@rakazo/adapters";
 import type { Actor, ConnectionCatalogItem, MessageBlock } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import {
   APP_CONNECTION_FOLLOW_UP_NONCE_PREFIX,
   appConnectCard,
@@ -50,7 +51,39 @@ type FocusOption = {
   apps: string[];
 };
 
-const FOCUS_OPTIONS: FocusOption[] = [
+/** Modified by Agental: what Chief can start with on Humanic. */
+const HUMANIC_FOCUS_OPTIONS: FocusOption[] = [
+  {
+    id: "episode",
+    letter: "A",
+    label: "Plan my next episode",
+    summary: "your show, your guests and your calendar",
+    apps: ["googlecalendar", "googledrive", "gmail"],
+  },
+  {
+    id: "posts",
+    letter: "B",
+    label: "Turn a recording into posts",
+    summary: "your recordings and your notes",
+    apps: ["googledrive", "notion"],
+  },
+  {
+    id: "found",
+    letter: "C",
+    label: "Get found in AI answers and search",
+    summary: "your topics, your pages and the questions people ask",
+    apps: ["googledrive", "notion"],
+  },
+  {
+    id: "brand",
+    letter: "D",
+    label: "Shape my brand",
+    summary: "what you are known for and how it sounds",
+    apps: ["googledrive", "notion"],
+  },
+];
+
+const GENERAL_FOCUS_OPTIONS: FocusOption[] = [
   {
     id: "day",
     letter: "A",
@@ -80,6 +113,8 @@ const FOCUS_OPTIONS: FocusOption[] = [
     apps: ["slack", "gmail", "googlecalendar"],
   },
 ];
+
+const FOCUS_OPTIONS = BRAND.bots === "humanic" ? HUMANIC_FOCUS_OPTIONS : GENERAL_FOCUS_OPTIONS;
 
 async function post(
   deps: OnboardingDeps,

@@ -12,6 +12,7 @@ import {
   signupRequiresEmailVerification,
   suggestEmailCorrection,
 } from "@rakazo/core";
+import { botTemplateCopy } from "@rakazo/i18n/bot-template-copy";
 import {
   BrandMark,
   Button,
@@ -28,6 +29,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react
 import { EMAIL_CODE_LENGTH, EmailCodeInput } from "../../components/account/EmailCodeInput";
 import { PasskeySignIn, usePasskeySignIn } from "../../components/account/PasskeySignIn";
 import { SocialSignInButtons } from "../../components/account/SocialSignInButtons";
+import { FACED_TEMPLATES, TemplateFace } from "../../components/bot-templates/template-face";
 import { WindowChrome } from "../../components/WindowChrome";
 import { cancelAddingAccount, finishAddingAccount } from "../../lib/auth/account-switching";
 import { authClient } from "../../lib/auth/auth";
@@ -901,6 +903,32 @@ export function PasswordResetPage() {
   );
 }
 
+/** What is behind the door: the ready-made bots, with the job each one does. */
+function TeamPreview() {
+  const { i18n } = useLingui();
+  return (
+    <aside className="hidden md:block">
+      <h2 className="border-b border-border pb-3 text-heading3 font-semibold">
+        <Trans>Ready-made bots</Trans>
+      </h2>
+      <ul className="divide-y divide-border border-b border-border">
+        {FACED_TEMPLATES.slice(0, 6).map((template) => {
+          const { name, summary } = botTemplateCopy(template, i18n);
+          return (
+            <li key={template.id} className="flex items-center gap-3 py-3">
+              <TemplateFace id={template.id} size={36} />
+              <span className="min-w-0">
+                <span className="block truncate text-body font-medium">{name}</span>
+                <span className="block truncate text-label text-muted-foreground">{summary}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
+
 export function AuthFrame({
   title,
   surface = false,
@@ -927,20 +955,20 @@ export function AuthFrame({
           <WindowChrome />
         </div>
       ) : null}
-      <div className="flex flex-1 items-center justify-center px-6 pb-16">
+      <div className="mx-auto grid w-full max-w-[968px] flex-1 content-center gap-x-[100px] px-6 py-12 md:grid-cols-[minmax(0,480px)_minmax(0,340px)]">
         <form
           onSubmit={onSubmit}
           className={
             surface
               ? "flex w-full max-w-[520px] flex-col rounded-3xl border border-border bg-card px-8 pt-8 pb-9 shadow-sm"
-              : "flex w-full max-w-[460px] flex-col items-center"
+              : "flex w-full flex-col items-start"
           }
         >
           {leading ? <div className="mb-4 self-start">{leading}</div> : null}
           <div className={surface ? "flex w-full flex-col items-center" : "contents"}>
             {/* Modified by Agental: a brand with its own look shows its own mark here. */}
             {BRAND.themed ? (
-              <BrandMark name={BRAND.name} />
+              <BrandMark name={BRAND.name} mark={BRAND.mark} />
             ) : (
               <LogoAvatar
                 size={74}
@@ -953,7 +981,7 @@ export function AuthFrame({
               className={
                 surface
                   ? "mt-5 mb-6 text-balance text-center text-display font-medium tracking-tight"
-                  : "mt-7 mb-9 text-balance text-center text-display font-medium tracking-tight"
+                  : "mt-10 mb-6 text-balance text-heading1 font-semibold"
               }
             >
               {title}
@@ -961,6 +989,7 @@ export function AuthFrame({
           </div>
           {children}
         </form>
+        {surface ? null : <TeamPreview />}
       </div>
       {server ? (
         <div className="flex justify-center pb-6">

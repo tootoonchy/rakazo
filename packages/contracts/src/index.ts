@@ -86,6 +86,7 @@ export * from "./integrations/vault-import.js";
 export * from "./integrations/vault-items.js";
 export * from "./labs.js";
 export * from "./mac-messages/mac-messages.js";
+export * from "./meetings/approved-excerpts.js";
 export * from "./meetings/calendar.js";
 export * from "./meetings/meeting-transcript.prompt.js";
 export * from "./meetings/meetings.js";

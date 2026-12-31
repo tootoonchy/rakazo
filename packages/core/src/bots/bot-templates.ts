@@ -1,16 +1,28 @@
 import type { BotTemplate, ConnectionCatalogItem } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { matchConnectedAppCatalog } from "../integrations/app-connect.js";
 // Modified by Agental: the Agental Bots come first.
+import { agentalBotAvatar } from "./agental-bot-avatars.js";
 import { AGENTAL_BOT_TEMPLATES } from "./agental-bot-templates.js";
+import { HUMANIC_BOT_TEMPLATES, humanicBotAvatar } from "./humanic-bot-templates.js";
 
-export { agentalBotAvatar } from "./agental-bot-avatars.js";
+export {
+  HUMANIC_BOT_TEMPLATES,
+  HUMANIC_CHIEF,
+  oppositeSideTemplate,
+} from "./humanic-bot-templates.js";
+
+/** The face a ready-made bot starts with: a picture or a color with a drawn shape. */
+export function templateBotAvatar(templateId: string): { color: string } | undefined {
+  return agentalBotAvatar(templateId) ?? humanicBotAvatar(templateId);
+}
 
 /**
  * Reviewed, ready-made bots. Bump a template's `version` whenever any of its content changes:
  * a create from an older preview is refused, so what was shown is what gets made. Names,
  * summaries and samples are shown in the apps' languages; the rest is written for the bot.
  */
-export const BOT_TEMPLATES: readonly BotTemplate[] = [
+const GENERAL_BOT_TEMPLATES: readonly BotTemplate[] = [
   ...AGENTAL_BOT_TEMPLATES,
   {
     id: "morning-briefing",
@@ -226,6 +238,10 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
     apps: [],
   },
 ];
+
+/** What this brand offers. Humanic has its own team and none of the general bots. */
+export const BOT_TEMPLATES: readonly BotTemplate[] =
+  BRAND.bots === "humanic" ? HUMANIC_BOT_TEMPLATES : GENERAL_BOT_TEMPLATES;
 
 export function findBotTemplate(id: string): BotTemplate | undefined {
   return BOT_TEMPLATES.find((template) => template.id === id);

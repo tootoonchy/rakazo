@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { RakazoDesktop } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -62,7 +63,10 @@ it.each([
   const header = renderHeader();
   const leadingActions = header.firstElementChild!;
   expect(leadingActions.children).toHaveLength(1);
-  expect(leadingActions.firstElementChild?.getAttribute("aria-label")).toBe("Minimize bots");
+  expect(leadingActions.textContent).toBe(BRAND.name);
+  expect(header.lastElementChild?.lastElementChild?.getAttribute("aria-label")).toBe(
+    "Minimize bots",
+  );
 
   const miniHeader = renderHeader(true);
   expect(miniHeader.classList).toContain("pt-0.5");

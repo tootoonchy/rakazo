@@ -32,6 +32,7 @@ interface TableSpec {
     | "thread"
     | "botEmailMessage"
     | "meetingSession"
+    | "approvedExcerpt"
     | "phoneCall"
     | "nativeCalendarRequest"
     | "routineItem"
@@ -124,6 +125,18 @@ const TABLES: TableSpec[] = [
       Prisma.sql`UPDATE meeting_sessions SET "meetingUrl" = ${row.meetingUrl as string | null},
         transcript = ${typeof row.transcript === "string" ? row.transcript : null},
         attendees = ${typeof row.attendees === "string" ? row.attendees : null} WHERE id = ${id}`,
+  },
+  {
+    model: "ApprovedExcerpt",
+    delegate: "approvedExcerpt",
+    columns: ["speaker", "text"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(speaker, "text") AS values, "spaceId", "userId" AS owner
+      FROM approved_excerpts WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) =>
+      Prisma.sql`UPDATE approved_excerpts SET speaker = ${row.speaker as string},
+        "text" = ${row.text as string} WHERE id = ${id}`,
   },
   {
     model: "PhoneCall",
@@ -624,6 +637,10 @@ export async function contentEncryptionStatus(
       count(*) FILTER (WHERE "meetingUrl" NOT LIKE 'rkz1:%' OR transcript NOT LIKE 'rkz1:%'
         OR attendees NOT LIKE 'rkz1:%')
       FROM meeting_sessions
+    UNION ALL
+    SELECT 'approved_excerpts', count(*),
+      count(*) FILTER (WHERE speaker NOT LIKE 'rkz1:%' OR "text" NOT LIKE 'rkz1:%')
+      FROM approved_excerpts
     UNION ALL
     SELECT 'native_calendar_requests', count(*) FILTER (WHERE operation IS NOT NULL OR result IS NOT NULL),
       count(*) FILTER (WHERE NOT jsonb_exists(operation, '$sealed') OR NOT jsonb_exists(result, '$sealed'))

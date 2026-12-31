@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@rakazo/contracts";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
+import { BRAND } from "@rakazo/contracts/brand";
+import { BrandMark, Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
 import { Bell, PanelLeft, PanelLeftClose, Plus, Search } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Suspense } from "react";
@@ -92,7 +93,7 @@ export function SidebarHeader({
   );
   return (
     <div
-      className={`app-drag flex items-center ${mini ? `flex-col gap-1 px-0 ${miniPadding}` : "justify-between px-3 pt-2 pb-2.5"}`}
+      className={`app-drag flex items-center ${mini ? `flex-col gap-1 px-0 ${miniPadding}` : "h-16 justify-between border-b border-sidebar-border ps-5 pe-2"}`}
     >
       <div className={`flex items-center ${mini ? "flex-col gap-2" : "gap-2"}`}>
         {hasWindowChrome ? (
@@ -102,10 +103,10 @@ export function SidebarHeader({
             <WindowChrome besideRail={rail} />
           )
         ) : null}
-        {toggle}
+        {mini || hasWindowChrome ? toggle : <BrandMark name={BRAND.name} mark={BRAND.mark} />}
       </div>
       {/* Fits beside the macOS window controls at the narrowest sidebar width. */}
-      <div className={`relative flex items-center gap-1 ${mini ? "flex-col" : ""}`}>
+      <div className={`relative flex items-center ${mini ? "flex-col gap-1" : ""}`}>
         {onSearch && !mini ? (
           <IconTooltip label={t`Search`} side={labelSide}>
             <Button
@@ -202,6 +203,7 @@ export function SidebarHeader({
             </Suspense>
           ) : null}
         </Popover>
+        {mini || hasWindowChrome ? null : toggle}
       </div>
     </div>
   );

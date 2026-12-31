@@ -23,6 +23,7 @@ import {
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
   SHIPPED_BOT_AVATAR_SHAPES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
+  seededLogoAvatarColor,
   shippedBotAvatarShapePath,
 } from "@rakazo/core";
 import { proactiveStar } from "@rakazo/ui-tokens";
@@ -96,12 +97,60 @@ export interface BotAvatarProps {
   className?: string;
 }
 
+/** Matte version of each bot color: one lightness and strength, only the hue differs. */
+const TILE_COLORS: Record<string, string> = {
+  white: "oklch(.36 .003 100)",
+  gray: "oklch(.49 .03 240)",
+  violet: "oklch(.49 .075 300)",
+  green: "oklch(.49 .075 160)",
+  orange: "oklch(.49 .075 45)",
+  cyan: "oklch(.49 .075 195)",
+  blue: "oklch(.49 .075 250)",
+  yellow: "oklch(.49 .075 85)",
+  brown: "oklch(.49 .05 65)",
+  red: "oklch(.49 .075 15)",
+  magenta: "oklch(.49 .075 340)",
+};
+const FACE_COLOR = "#F3F1EA";
+
+/** A bot's face in milky white on a square tile of its own matte color. */
+function BotTile({ className, ...props }: BotAvatarProps) {
+  const { color = "#F97316", identity = "", size = 36 } = props;
+  const parsed = parseBotAvatar(color, identity);
+  if (parsed.isImage || isIllustratedSet(props.avatarSet)) {
+    return <AvatarFace {...props} className={className} />;
+  }
+  // A Rakazo face without a saved color takes the color its identity stands for.
+  const chosen =
+    !color && props.avatarSet === "rakazo"
+      ? seededLogoAvatarColor(identity || parsed.color)
+      : parsed.color;
+  const def = resolvePersonaColorDef(identity || parsed.color || "agent", chosen);
+  const tile = TILE_COLORS[def.id] ?? `oklch(from ${def.hex} .49 .075 h)`;
+  const face =
+    parsed.shapeIndex === undefined ? FACE_COLOR : `${FACE_COLOR}::shape_${parsed.shapeIndex}`;
+  return (
+    <span
+      data-color={def.hex}
+      className={cn("rakazo-bot-tile grid shrink-0 place-items-center overflow-hidden", className)}
+      style={{ width: size, height: size, backgroundColor: tile, color: tile }}
+    >
+      <AvatarFace
+        {...props}
+        identity={identity || parsed.color}
+        color={face}
+        size={Math.round(size * 0.74)}
+      />
+    </span>
+  );
+}
+
 export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
-  if (!props.isPrimary) return <AvatarFace {...props} />;
+  if (!props.isPrimary) return <BotTile {...props} />;
   const size = proactiveStar.size(props.size ?? 36);
   return (
     <div className="relative shrink-0 w-fit">
-      <AvatarFace {...props} />
+      <BotTile {...props} />
       <svg
         aria-hidden="true"
         className="pointer-events-none absolute -right-px -bottom-px"

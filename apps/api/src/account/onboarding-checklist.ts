@@ -1,8 +1,11 @@
 import type { Actor, OnboardingChecklist, OnboardingChecklistStepId } from "@rakazo/contracts";
 import {
+  BOT_TEMPLATE_IMPORT_KEY_PREFIX,
   ONBOARDING_CHECKLIST_REWARD_CENTS,
   ONBOARDING_CHECKLIST_STEP_IDS,
 } from "@rakazo/contracts";
+import type { Brand } from "@rakazo/contracts/brand";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { PrismaClient } from "@rakazo/db";
 import {
   connectionIn,
@@ -24,6 +27,16 @@ type OnboardingChecklistDeps = {
   billingEnabled: boolean;
   analytics?: RouterDeps["analytics"];
 };
+
+/**
+ * Modified by Agental: a new Humanic account is given a team with paused routines, so only what
+ * the person adds or switches on themselves completes a step and earns its credits.
+ */
+export function ownOnboardingWork(bots: Brand["bots"] = BRAND.bots) {
+  if (bots !== "humanic") return { bot: {}, routine: {} };
+  const importKey = { startsWith: `${BOT_TEMPLATE_IMPORT_KEY_PREFIX}humanic-` };
+  return { bot: { agentImports: { none: { importKey } } }, routine: { active: true } };
+}
 
 export async function getOnboardingChecklist(
   deps: OnboardingChecklistDeps,
@@ -64,6 +77,7 @@ export async function getOnboardingChecklist(
     };
   }
 
+  const own = ownOnboardingWork();
   const [
     firstMessage,
     connectedConnection,
@@ -106,11 +120,11 @@ export async function getOnboardingChecklist(
       select: { id: true },
     }),
     deps.prisma.routine.findFirst({
-      where: { spaceId: actor.spaceId, userId: actor.userId },
+      where: { spaceId: actor.spaceId, userId: actor.userId, ...own.routine },
       select: { id: true },
     }),
     deps.prisma.bot.count({
-      where: { spaceId: actor.spaceId, userId: actor.userId },
+      where: { spaceId: actor.spaceId, userId: actor.userId, ...own.bot },
     }),
   ]);
   const connectedApp = Boolean(

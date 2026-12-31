@@ -22,6 +22,7 @@ function fixture(
     deletion?: Row;
     created?: string;
     madeSpaces?: string[];
+    createTeam?: () => Promise<void>;
   } = {},
 ) {
   const deps = {
@@ -48,6 +49,7 @@ function fixture(
     ),
     introduce: vi.fn(async () => undefined),
     promptFocus: vi.fn(async () => undefined),
+    ...(options.createTeam ? { createTeam: options.createTeam } : {}),
   };
   return { deps, run: (owner = actor) => ensureFirstBot(deps as unknown as FirstBotDeps, owner) };
 }
@@ -77,6 +79,30 @@ describe("ensureFirstBot", () => {
     expect(deps.introduce.mock.invocationCallOrder[0]).toBeLessThan(
       deps.promptFocus.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("makes the brand's team before Chief says hello, once", async () => {
+    const createTeam = vi.fn(async () => undefined);
+    const { deps, run } = fixture({ createTeam });
+    await run();
+    expect(createTeam).toHaveBeenCalledExactlyOnceWith(actor);
+    expect(createTeam.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.introduce.mock.invocationCallOrder[0]!,
+    );
+    const again = vi.fn(async () => undefined);
+    await fixture({
+      createTeam: again,
+      candidates: [{ id: "keyed", spawnKey: FIRST_BOT_SPAWN_KEY }],
+    }).run();
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("still greets the person when the team could not be made", async () => {
+    const { deps, run } = fixture({
+      createTeam: vi.fn(async () => Promise.reject(new Error("no"))),
+    });
+    await expect(run()).resolves.toEqual({ botId: "chief-new" });
+    expect(deps.introduce).toHaveBeenCalled();
   });
 
   it("leaves the first bot's reply mode and avatar set to the account defaults", async () => {
