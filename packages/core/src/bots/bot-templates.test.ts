@@ -8,6 +8,7 @@ import {
   BOT_TEMPLATES as BRAND_TEMPLATES,
   findBotTemplate,
   HUMANIC_BOT_TEMPLATES,
+  oppositeSideTemplate,
   templateBotAvatar,
 } from "./bot-templates.js";
 
@@ -73,7 +74,16 @@ describe("bot templates", () => {
       "AEO & SEO Specialist",
       "Article Writer",
       "Guest Booker",
+      "Expert Assistant",
+      "Sponsorship Manager",
     ]);
+  });
+
+  it("set the brand's agent and the expert's agent against each other, and nobody else", () => {
+    expect(oppositeSideTemplate("humanic-expert")).toBe("humanic-sponsor");
+    expect(oppositeSideTemplate("humanic-sponsor")).toBe("humanic-expert");
+    const sided = BOT_TEMPLATES.filter((template) => oppositeSideTemplate(template.id));
+    expect(sided).toHaveLength(2);
   });
 
   it("give each Humanic bot its own color from the app's list", () => {

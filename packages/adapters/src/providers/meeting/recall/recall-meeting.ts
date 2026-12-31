@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { MeetingJoinRequest, MeetingObservation, MeetingProvider } from "@rakazo/adapter-kit";
 import { MeetingJoinRejected, RetryJobLaterError } from "@rakazo/adapter-kit";
 import type { MeetingAttendance, MeetingAttendee, MeetingTurn } from "@rakazo/contracts";
+import type { Brand } from "@rakazo/contracts/brand";
+import { BRAND } from "@rakazo/contracts/brand";
 import {
   cancelResponseBody,
   parseRetryAfter,
@@ -104,9 +106,17 @@ const BOT_OUTPUT_SPEAKER_ID = 2_147_483_647;
 const SECOND = 1000;
 const MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 
+export function meetingRecordingNotice(brand: Pick<Brand, "name" | "bots">) {
+  const notice = `${brand.name} is capturing audio to create a meeting transcript.`;
+  return brand.bots === "humanic"
+    ? `${notice} If you do not agree, say so now and the person who invited it will remove it.`
+    : notice;
+}
+
 export function buildRecallBotConfig(input: MeetingJoinRequest) {
   const liveVoice = Boolean(input.mediaUrl && input.liveVoice);
-  const recordingNotice = "Rakazo is capturing audio to create a meeting transcript.";
+  // Modified by Agental: the notice names the brand, and on Humanic says how to object.
+  const recordingNotice = meetingRecordingNotice(BRAND);
   const liveNotice =
     " If enabled, it also processes speech in real time with AI services and may reply aloud when addressed by name.";
   return {

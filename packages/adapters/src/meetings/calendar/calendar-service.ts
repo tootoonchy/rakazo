@@ -7,6 +7,7 @@ import type {
 } from "@rakazo/adapter-kit";
 import { MeetingCalendarScheduleRejected, RetryJobLaterError } from "@rakazo/adapter-kit";
 import type { Actor, MeetingCalendarUpcoming } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import type { MeetingCalendarAction } from "@rakazo/core";
 import { ClientError, deadlineSignal } from "@rakazo/core";
 import type { HeldLease, Prisma, PrismaClient } from "@rakazo/db";
@@ -538,7 +539,7 @@ export class MeetingCalendarService {
                 sessionId,
                 meetingUrl: link.url,
                 platform: link.platform,
-                botName: `${bot.name.slice(0, 88)} · Rakazo`,
+                botName: `${bot.name.slice(0, 88)} · ${BRAND.name}`,
                 expiresAt,
               });
               const requested = await selectedCalendarRule(prisma, connection, event);

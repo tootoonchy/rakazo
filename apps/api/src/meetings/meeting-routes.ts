@@ -1,4 +1,6 @@
 import type { MeetingService } from "@rakazo/adapters";
+import { approveExcerpt, listApprovedExcerpts, withdrawExcerpt } from "@rakazo/adapters";
+import { BRAND } from "@rakazo/contracts/brand";
 import { ClientError } from "@rakazo/core";
 import type { Hono } from "hono";
 import { readBoundedBody } from "../http/http-body.js";
@@ -10,7 +12,24 @@ export function meetingRoutes({ authed, deps }: RouterContext) {
     if (!service) throw new ClientError("NOT_FOUND", "Meetings are unavailable.");
     return service;
   }
+  // Modified by Agental: Humanic's approval step. On other brands it does not exist.
+  const humanic = BRAND.bots === "humanic";
+  function requireHumanic() {
+    if (!humanic) throw new ClientError("NOT_FOUND", "This is unavailable.");
+    return deps.prisma;
+  }
   return {
+    approvedExcerpts: {
+      list: authed.approvedExcerpts.list.handler(({ input, context }) =>
+        listApprovedExcerpts(requireHumanic(), context.actor, input.meetingId),
+      ),
+      approve: authed.approvedExcerpts.approve.handler(({ input, context }) =>
+        approveExcerpt(requireHumanic(), context.actor, input),
+      ),
+      withdraw: authed.approvedExcerpts.withdraw.handler(({ input, context }) =>
+        withdrawExcerpt(requireHumanic(), context.actor, input.id),
+      ),
+    },
     meetings: {
       list: authed.meetings.list.handler(
         ({ input, context }) =>
@@ -20,9 +39,14 @@ export function meetingRoutes({ authed, deps }: RouterContext) {
             meetings: [],
           },
       ),
-      join: authed.meetings.join.handler(({ input, context }) =>
-        requireMeetings().join(context.actor, input.botId, input.url, input.shareTranscript),
-      ),
+      join: authed.meetings.join.handler(({ input, context }) => {
+        if (humanic && !input.everyoneAgreed)
+          throw new ClientError(
+            "BAD_REQUEST",
+            "Tell everyone the meeting is recorded and get their yes first.",
+          );
+        return requireMeetings().join(context.actor, input.botId, input.url, input.shareTranscript);
+      }),
       leave: authed.meetings.leave.handler(({ input, context }) =>
         requireMeetings().leave(context.actor, input.id),
       ),

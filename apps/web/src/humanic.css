@@ -60,6 +60,7 @@ h4,
 .rounded-full:not(.size-1, .size-1\.5, .size-2, .size-2\.5, .w-2, .animate-spin),
 [data-slot="button"],
 [data-slot="badge"],
+[data-slot="checkbox"],
 [data-slot="switch"],
 [data-slot="switch-thumb"] {
   border-radius: 0;

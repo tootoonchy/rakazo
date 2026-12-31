@@ -111,6 +111,13 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
+  /** Modified by Agental: what a member approved for Humanic, kept sealed like its transcript. */
+  ApprovedExcerpt: {
+    table: "approved_excerpts",
+    fields: { speaker: { hidden: true }, text: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "user",
+  },
   /** Who was called, why, what the call agent could say, and everything said. */
   PhoneCall: {
     table: "phone_calls",

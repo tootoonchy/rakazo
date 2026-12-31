@@ -1,13 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { MeetingBot } from "@rakazo/chat-ui/in-person-meeting";
 import { canLeaveMeeting } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import {
   meetingLinkNotice,
   meetingPlatformLabel,
   meetingStatusLabel,
   meetingTime,
 } from "@rakazo/i18n/meeting";
-import { Button, Input } from "@rakazo/ui-web";
+import { Button, Checkbox, Field, FieldLabel, Input } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Mic } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +22,9 @@ import { MeetingCalendar } from "./meeting-calendar";
 import { MeetingSetup } from "./meeting-setup";
 import { MeetingTranscript } from "./meeting-transcript";
 import { canRecordMeeting } from "./recording-support";
+
+// Modified by Agental: on Humanic everyone in the meeting agrees before the bot is sent.
+const ASKS_EVERYONE = BRAND.bots === "humanic";
 
 export default function MeetingsDialog({
   bot,
@@ -39,14 +43,24 @@ export default function MeetingsDialog({
   const [destination, setDestination] = useState<MeetingBot>();
   const [selected, select] = useState<string>();
   const [url, setUrl] = useState("");
+  const [everyoneAgreed, setEveryoneAgreed] = useState(false);
   const queries = useSpaceQueries();
   const read = queries.meetings.list.queryOptions({ input: { botId } });
   const list = useQuery(read);
   useEventListener(window, "focus", () => void list.refetch({ cancelRefetch: false }));
   const join = useSave({
-    save: (url: string, rpc) => rpc.meetings.join({ botId, url, shareTranscript: true }),
+    save: (url: string, rpc) =>
+      rpc.meetings.join({
+        botId,
+        url,
+        shareTranscript: true,
+        ...(ASKS_EVERYONE ? { everyoneAgreed } : {}),
+      }),
     stale: [read.queryKey],
-    onSaved: () => setUrl(""),
+    onSaved: () => {
+      setUrl("");
+      setEveryoneAgreed(false);
+    },
   });
   const leave = useSave({
     save: (id: string, rpc) => rpc.meetings.leave({ id }),
@@ -100,7 +114,7 @@ export default function MeetingsDialog({
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!url.trim() || busy) return;
+                if (!url.trim() || busy || (ASKS_EVERYONE && !everyoneAgreed)) return;
                 leave.reset();
                 join.run(url.trim());
               }}
@@ -122,10 +136,27 @@ export default function MeetingsDialog({
                     setUrl(event.target.value);
                   }}
                 />
-                <Button size="lg" type="submit" disabled={busy || !url.trim()}>
+                <Button
+                  size="lg"
+                  type="submit"
+                  disabled={busy || !url.trim() || (ASKS_EVERYONE && !everyoneAgreed)}
+                >
                   <Trans>Join meeting</Trans>
                 </Button>
               </div>
+              {ASKS_EVERYONE && url.trim() ? (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="meeting-everyone-agreed"
+                    checked={everyoneAgreed}
+                    disabled={busy}
+                    onCheckedChange={setEveryoneAgreed}
+                  />
+                  <FieldLabel htmlFor="meeting-everyone-agreed">
+                    <Trans>Everyone in this meeting knows it is recorded and agreed</Trans>
+                  </FieldLabel>
+                </Field>
+              ) : null}
               {url.trim() ? (
                 <p
                   id="meeting-capture-notice"
@@ -144,7 +175,7 @@ export default function MeetingsDialog({
             <MeetingSetup reason={list.data.setupRequired} />
           ) : null}
           {error ? <ErrorNotice error={errorDetails(error, t`Could not update meetings`)} /> : null}
-          {list.data?.enabled ? (
+          {ASKS_EVERYONE ? null : list.data?.enabled ? (
             <MeetingCalendar botId={botId} open={showCalendar} onToggle={onToggleCalendar} />
           ) : list.data && !list.error ? (
             <MeetingSetup reason="calendar" />

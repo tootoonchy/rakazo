@@ -15,6 +15,7 @@ import {
   MeetingPlatformSchema,
   MeetingStatusSchema,
 } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { ClientError, deadlineSignal } from "@rakazo/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import { LeaseHeldError, runAsSystem, runAsSystemInTransaction, withLease } from "@rakazo/db";
@@ -288,6 +289,8 @@ export class MeetingService {
       const deleted = await tx.artifact.deleteMany({
         where: { spaceId: row.spaceId, meetingSessionId: row.id },
       });
+      // Modified by Agental: pieces approved for Humanic go with their transcript.
+      await tx.approvedExcerpt.deleteMany({ where: { meetingSessionId: row.id } });
       if (row.recordingId)
         await this.deps.jobs.enqueueIn(
           tx,
@@ -944,5 +947,5 @@ export async function keepDeletedBotMeetingsCounted(
 
 /** The name the bot shows in a call, so its own seat can be told apart from the people in it. */
 function meetingBotName(name: string) {
-  return `${name.slice(0, 88)} · Rakazo`;
+  return `${name.slice(0, 88)} · ${BRAND.name}`;
 }

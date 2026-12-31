@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { BRAND } from "@rakazo/contracts/brand";
 import { meetingAttendeesLabel, transcriptTime } from "@rakazo/i18n/meeting";
 import { Button } from "@rakazo/ui-web";
 import type { QueryKey } from "@tanstack/react-query";
@@ -9,6 +10,10 @@ import { ErrorNotice } from "../../../components/ErrorNotice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorDetails } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
+import { ApprovedExcerptAction } from "./approved-excerpt";
+
+// Modified by Agental: on Humanic the member picks which of their own words may leave the account.
+const APPROVES_EXCERPTS = BRAND.bots === "humanic";
 
 export function MeetingTranscript({
   id,
@@ -25,6 +30,10 @@ export function MeetingTranscript({
   const client = useQueryClient();
   const read = queries.meetings.transcript.queryOptions({ input: { id } });
   const transcript = useQuery({ ...read, gcTime: 0, retry: false });
+  const approved = useQuery({
+    ...queries.approvedExcerpts.list.queryOptions({ input: { meetingId: id } }),
+    enabled: APPROVES_EXCERPTS,
+  });
   useEventListener(window, "focus", () => void transcript.refetch({ cancelRefetch: false }));
   const sharing = useSave({
     save: (_, rpc) => rpc.meetings.shareTranscript({ id }),
@@ -57,6 +66,17 @@ export function MeetingTranscript({
           {attendees}
         </p>
       ) : null}
+      {APPROVES_EXCERPTS ? (
+        <p className="text-body-sm text-muted-foreground">
+          <Trans>
+            Nothing in this meeting goes to Humanic’s editors or sponsors except the words you
+            approve below. Approve your own words, not other people’s.
+          </Trans>
+        </p>
+      ) : null}
+      {approved.error ? (
+        <ErrorNotice error={errorDetails(approved.error, t`Could not load what you approved`)} />
+      ) : null}
       <ol
         aria-label={t`Transcript turns`}
         className="flex max-h-[min(38vh,28rem)] flex-col gap-4 overflow-auto"
@@ -74,6 +94,14 @@ export function MeetingTranscript({
             <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
               {turn.text}
             </p>
+            {approved.data?.every(({ speaker }) => speaker === turn.speaker) ? (
+              <ApprovedExcerptAction
+                meetingId={id}
+                index={index}
+                turn={turn}
+                approved={approved.data.find((excerpt) => excerpt.turn === index)}
+              />
+            ) : null}
           </li>
         ))}
       </ol>

@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import type { MemoryStore, SecretRecord } from "@rakazo/adapter-kit";
 import type { CollectionRecordNotifier } from "@rakazo/adapters";
-import { premiumModelOutputUsd } from "@rakazo/adapters";
+import { approvedExcerptFeed, premiumModelOutputUsd } from "@rakazo/adapters";
 import type { ServiceSignInScreen } from "@rakazo/auth";
 import {
   createServiceSignInToken,
@@ -11,6 +11,7 @@ import {
 } from "@rakazo/auth";
 import type { Actor, Bot, McpServerConfigInput as McpServerConfig } from "@rakazo/contracts";
 import { CreateRoutineInput, creditAlertLevel, McpServerConfigInput } from "@rakazo/contracts";
+import { BRAND } from "@rakazo/contracts/brand";
 import { hasValidBearerToken } from "@rakazo/core/node/secrets-guard";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -69,6 +70,7 @@ import {
  *   POST /api/v1/service/routines       turn a routine on or off, or set the CEO's check-in hours
  *   POST /api/v1/service/routines/wake  run a routine now
  *   GET  /api/v1/service/activity       each bot working, waiting on the owner or idle; recent runs
+ *   GET  /api/v1/service/materials      what the Space's owner approved for Humanic (Humanic only)
  *   GET  /api/v1/service/growth         posts on X and the bots' mail: waiting, sent, replies
  */
 export const SERVICE_API_PATH = "/api/v1/service";
@@ -700,6 +702,14 @@ export function mountServiceApi(app: Hono, deps: ServiceApiDeps) {
     `${SERVICE_API_PATH}/activity`,
     handle(z.object({ space_id: line(64) }), (input) => spaceActivity(deps.prisma, input.space_id)),
   );
+  if (BRAND.bots === "humanic") {
+    app.get(
+      `${SERVICE_API_PATH}/materials`,
+      handle(z.object({ space_id: line(64), after: line(64).optional() }), (input) =>
+        approvedExcerptFeed(deps.prisma, input.space_id, input.after),
+      ),
+    );
+  }
   app.get(
     `${SERVICE_API_PATH}/growth`,
     handle(z.object({ space_id: line(64) }), (input) => spaceGrowth(deps.prisma, input.space_id)),

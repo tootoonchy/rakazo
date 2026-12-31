@@ -6,7 +6,11 @@ import { agentalBotAvatar } from "./agental-bot-avatars.js";
 import { AGENTAL_BOT_TEMPLATES } from "./agental-bot-templates.js";
 import { HUMANIC_BOT_TEMPLATES, humanicBotAvatar } from "./humanic-bot-templates.js";
 
-export { HUMANIC_BOT_TEMPLATES, HUMANIC_CHIEF } from "./humanic-bot-templates.js";
+export {
+  HUMANIC_BOT_TEMPLATES,
+  HUMANIC_CHIEF,
+  oppositeSideTemplate,
+} from "./humanic-bot-templates.js";
 
 /** The face a ready-made bot starts with: a picture or a color with a drawn shape. */
 export function templateBotAvatar(templateId: string): { color: string } | undefined {

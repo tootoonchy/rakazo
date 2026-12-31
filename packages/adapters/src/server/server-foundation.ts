@@ -5,6 +5,7 @@ import type {
   RealtimeFanout,
   SecretStore,
 } from "@rakazo/adapter-kit";
+import { BRAND } from "@rakazo/contracts/brand";
 import { resolveMeetingSigningKey } from "@rakazo/core/node/secrets-guard";
 import { isVitestRuntime } from "@rakazo/core/node/test-runtime";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
@@ -288,6 +289,8 @@ export async function createMeetingServices(input: {
     buildJoin: media?.buildJoin,
   });
   const calendar =
+    // Modified by Agental: Humanic asks for everyone's yes before each meeting, so nothing joins by itself.
+    BRAND.bots !== "humanic" &&
     calendarProvider &&
     new MeetingCalendarService({
       prisma,
@@ -303,7 +306,7 @@ export async function createMeetingServices(input: {
         await events.publishSpaceChange?.(meetingCalendarScope(spaceId, userId), "meetingCalendar");
       },
     });
-  return { provider, media, meetings, calendar };
+  return { provider, media, meetings, calendar: calendar || undefined };
 }
 
 /** Closes what every server process holds, after its own work has stopped. */
